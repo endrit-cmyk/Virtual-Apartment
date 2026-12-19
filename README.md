@@ -5,7 +5,7 @@ Aplikacion WebXR ku një blerës i mundshëm ec nëpër një banesë në shkall�
 - **Moduli XR:** Realitet Virtual (WebXR)
 - **Pajisja kryesore:** Meta Quest (Meta Browser), me alternativë të plotë në laptop (tastierë dhe mi)
 - **Teknologjia:** HTML5, JavaScript, [A-Frame](https://aframe.io) 1.7.0 (mbi three.js)
-- **Link i drejtpërdrejtë (HTTPS):** 
+- **Link i drejtpërdrejtë (HTTPS):** https://endrit-cmyk.github.io/Virtual-Apartment/
 - **Autori:** Endrit Asllani 
 
 ---
