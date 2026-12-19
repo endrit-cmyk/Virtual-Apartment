@@ -1,0 +1,2286 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Virtual Apartment Explorer</title>
+  <link rel="icon" href="data:,">
+
+  <script src="https://aframe.io/releases/1.7.0/aframe.min.js"></script>
+
+  <style>
+    :root {
+      --bg: rgba(11, 18, 32, .78);
+      --accent: #38bdf8;
+      --accent2: #818cf8;
+      --text: #e8eef7;
+      --muted: #8da0b8;
+      --line: rgba(255, 255, 255, .09);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+    }
+    .hidden { display: none !important; }
+
+    /* ---------- Paneli 2D (vetëm për laptop, fshihet në VR) ---------- */
+    #panel {
+      position: fixed; z-index: 10; top: 16px; left: 16px;
+      width: 300px; max-height: calc(100vh - 32px); overflow-y: auto;
+      padding: 18px; color: var(--text);
+      background: var(--bg);
+      backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
+      border: 1px solid var(--line);
+      border-radius: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, .4);
+      scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .2) transparent;
+      transition: opacity .35s ease, transform .35s ease;
+    }
+    body.intro-open #panel { opacity: 0; pointer-events: none; transform: translateX(-14px); }
+    #panel .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    #panel h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+    .grad {
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    #panel .sub { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+    #panelToggle {
+      flex: none; width: 30px; height: 30px; border-radius: 50%; cursor: pointer;
+      border: 1px solid var(--line); background: rgba(255, 255, 255, .06);
+      color: var(--text); font-size: 16px; line-height: 1;
+    }
+    #panelToggle:hover { background: rgba(255, 255, 255, .14); }
+    body.panel-min #panelBody, body.panel-min #panel .sub { display: none; }
+    body.panel-min #panel { width: auto; padding: 12px 14px; }
+    #panelBody { margin-top: 12px; }
+    #panel section { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+    #panel h3 {
+      margin: 0 0 9px; font-size: 11px; font-weight: 700; letter-spacing: .09em;
+      text-transform: uppercase; color: var(--muted);
+    }
+    .acc h3 { display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; margin-bottom: 0; }
+    .acc h3::after { content: "\2212"; font-size: 15px; opacity: .7; }
+    .acc.collapsed h3::after { content: "+"; }
+    .acc .chips { margin-top: 10px; }
+    .acc.collapsed .chips { display: none; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip, .btn {
+      border: 1px solid var(--line); border-radius: 999px; cursor: pointer;
+      background: rgba(255, 255, 255, .07); color: var(--text);
+      font-family: inherit; font-size: 12.5px; padding: 7px 12px;
+      transition: transform .12s ease, background .12s ease, border-color .12s ease, box-shadow .12s ease;
+    }
+    .chip { flex: 1 1 auto; display: inline-flex; align-items: center; gap: 7px; justify-content: center; }
+    .chip:hover, .btn:hover { background: rgba(255, 255, 255, .15); transform: translateY(-1px); }
+    .chip.selected {
+      background: rgba(56, 189, 248, .2); border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, .16); color: #fff;
+    }
+    .dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .45); }
+    .btn { width: 100%; border-radius: 12px; padding: 10px 12px; }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn.primary {
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      color: #06182a; font-weight: 700; border: 0; margin-top: 14px;
+    }
+    .btn.primary:hover { filter: brightness(1.08); }
+    .switch { display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; margin-bottom: 10px; }
+    .switch input { width: 16px; height: 16px; accent-color: var(--accent); }
+    #status { font-size: 12px; color: #a7f3d0; margin: 12px 0 2px; }
+    #warn { font-size: 11px; color: #fcd34d; margin: 4px 0; }
+    .help { font-size: 11px; color: var(--muted); margin: 6px 0 0; line-height: 1.55; }
+
+    /* ---------- Përmbledhja 2D ---------- */
+    #summaryCard {
+      position: fixed; z-index: 20; inset: 0; margin: auto;
+      width: 360px; height: fit-content; max-height: 90vh; overflow-y: auto; padding: 24px;
+      background: rgba(11, 18, 32, .96); color: var(--text);
+      border: 1px solid rgba(56, 189, 248, .5); border-radius: 22px;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, .55);
+    }
+    #summaryCard h2 { margin: 0 0 14px; font-size: 20px; }
+    #summaryCard ul { list-style: none; padding: 0; margin: 0 0 6px; }
+    #summaryCard li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+    #summaryCard li span:first-child { color: var(--muted); }
+
+    /* ---------- Ekrani i ngarkimit ---------- */
+    #loader {
+      position: fixed; z-index: 50; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 14px;
+      background: #0b1220; color: var(--text);
+    }
+    .spinner {
+      width: 46px; height: 46px; border-radius: 50%;
+      border: 4px solid rgba(255, 255, 255, .15); border-top-color: var(--accent);
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ---------- Ekrani fillestar ---------- */
+    #intro {
+      position: fixed; z-index: 40; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 24px; color: var(--text); overflow-y: auto;
+      background:
+        radial-gradient(ellipse at 25% 15%, rgba(56, 189, 248, .22), transparent 55%),
+        radial-gradient(ellipse at 80% 90%, rgba(129, 140, 248, .18), transparent 50%),
+        linear-gradient(180deg, rgba(6, 12, 24, .5), rgba(6, 12, 24, .85));
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      opacity: 0; transition: opacity .45s ease;
+    }
+    #intro.show { opacity: 1; }
+    .intro-card { max-width: 680px; text-align: center; margin: auto; }
+    .eyebrow { margin: 0 0 14px; font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: var(--accent); }
+    #intro h1 { margin: 0; font-size: clamp(34px, 6vw, 60px); line-height: 1.05; letter-spacing: -.03em; font-weight: 800; }
+    .tag { margin: 18px auto 28px; max-width: 540px; font-size: clamp(15px, 2vw, 18px); line-height: 1.6; color: #c3d0e0; }
+    .cta {
+      border: 0; border-radius: 999px; padding: 15px 34px; cursor: pointer;
+      font-family: inherit; font-size: 17px; font-weight: 700; color: #06182a;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      box-shadow: 0 12px 32px rgba(56, 189, 248, .35);
+      transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .cta:hover { transform: translateY(-2px); box-shadow: 0 16px 40px rgba(56, 189, 248, .5); }
+    .cta span { margin-left: 8px; }
+    .how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 36px; text-align: left; }
+    .how div { padding: 14px 16px; border-radius: 16px; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); }
+    .how b { display: block; margin-bottom: 6px; font-size: 11.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--accent); }
+    .how span { font-size: 12.5px; line-height: 1.55; color: #c3d0e0; }
+    .note { margin: 18px 0 0; font-size: 12px; color: var(--muted); }
+    @media (max-width: 680px) { .how { grid-template-columns: 1fr; } }
+  </style>
+</head>
+
+<body>
+
+<div id="loader">
+  <div class="spinner"></div>
+  <p id="loaderText">Duke ngarkuar banesën…</p>
+</div>
+
+<!-- Ekrani fillestar: shfaqet kur modeli është ngarkuar -->
+<div id="intro" class="hidden">
+  <div class="intro-card">
+    <p class="eyebrow">WebXR · Vizualizim arkitektonik</p>
+    <h1>Virtual <span class="grad">Apartment</span> Explorer</h1>
+    <p class="tag">Ec nëpër banesën në shkallë reale 1:1 dhe personalizoje: ngjyra, mobilje, dritë dhe stile të gatshme, para se të ndërtohet.</p>
+    <button id="introStart" class="cta">Hyr në banesë <span>→</span></button>
+    <div class="how">
+      <div><b>Laptop</b><span>W A S D lëviz · miu shikon · klik i djathtë mbi mur, dysheme ose objekt për ta ndryshuar</span></div>
+      <div><b>Meta Quest</b><span>Thumbstick lëviz · A / X hap menynë · trigger ose pinch mbi mur ose dysheme</span></div>
+      <div><b>Shkurtore</b><span>M menyja · E dera · H hijet · P statistika</span></div>
+    </div>
+    <p class="note">Për VR shtyp ikonën VR në këndin poshtë djathtas. Shtyp Enter për të hyrë.</p>
+  </div>
+</div>
+
+<!-- Paneli 2D: shfaqet vetëm në laptop. Përmbajtja ndërtohet nga JavaScript. -->
+<aside id="panel">
+  <div class="head">
+    <div>
+      <h1><span class="grad">Virtual</span> Apartment</h1>
+      <p class="sub">Eksploro dhe personalizo banesën tënde.</p>
+    </div>
+    <button id="panelToggle" title="Mbyll / hap panelin" aria-label="Mbyll ose hap panelin">&minus;</button>
+  </div>
+
+  <div id="panelBody">
+    <div id="optionGroups"></div>
+
+    <section>
+      <h3>Pamja dhe dera</h3>
+      <label class="switch"><input type="checkbox" id="shadowToggle" checked><span>Hije të buta (H)</span></label>
+      <button id="doorBtn" class="btn" disabled>Hap derën</button>
+    </section>
+
+    <button id="confirmBtn" class="btn primary">Konfirmo Dizajnin</button>
+
+    <p id="status">Duke ngarkuar…</p>
+    <p id="warn"></p>
+    <pre id="stats" class="help hidden" style="white-space: pre-wrap; font-family: monospace;"></pre>
+    <p class="help">Lëvizja: W A S D · Shikimi: miu<br>M = menyja 3D · E = dera (kur je afër)<br>Klik i djathtë mbi mur/dysheme/objekt = menu e tij<br>H = hijet · P = statistika</p>
+  </div>
+</aside>
+
+<div id="summaryCard" class="hidden">
+  <h2>Dizajni juaj u ruajt</h2>
+  <ul id="summaryList"></ul>
+  <button id="summaryClose" class="btn primary" style="margin-top:0">Në rregull</button>
+</div>
+
+<a-scene
+  renderer="antialias: true; foveationLevel: 1"
+  background="color: #dcebf7"
+  shadow="type: pcfsoft"
+  fog="type: linear; color: #dcebf7; near: 30; far: 170"
+  xr-mode-ui="enabled: true"
+  webxr="requiredFeatures: local-floor; optionalFeatures: hand-tracking, bounded-floor"
+  cursor="rayOrigin: mouse"
+  raycaster="objects: .clickable"
+  tween-runner
+  ui-loop
+  fps-counter>
+
+  <a-assets>
+    <a-asset-item id="apartment" src="./models/2bhk-apartment-3d-model.glb"></a-asset-item>
+  </a-assets>
+
+<!-- Ndriçimi: dritë e përgjithshme + dritë qiellore + dielli (me hije, fiket nga paneli ose me H) -->
+  <a-entity id="ambientLight" light="type: ambient; intensity: 0.45; color: #ffffff"></a-entity>
+  <a-entity id="hemiLight" light="type: hemisphere; intensity: 0.65; color: #cfe6ff; groundColor: #8a7f6a"></a-entity>
+  <a-entity id="sunTarget" position="5.5 0 -4.5"></a-entity>
+  <a-entity id="sun"
+            light="type: directional; intensity: 1.1; color: #fff1d6; target: #sunTarget; castShadow: true;
+                   shadowMapWidth: 2048; shadowMapHeight: 2048; shadowBias: -0.0004;
+                   shadowCameraLeft: -12; shadowCameraRight: 12; shadowCameraTop: 12; shadowCameraBottom: -12;
+                   shadowCameraNear: 1; shadowCameraFar: 70"
+            position="14.5 18 8"></a-entity>
+
+  <!-- Modeli i banesës -->
+  <a-entity id="apartmentModel" gltf-model="#apartment" position="0 0 0" scale="1 1 1"></a-entity>
+
+  <!-- Përdoruesi (rig): kamera + kontrollerët + duart -->
+  <a-entity id="player"
+            position="-0.8 0 -4.075"
+            desktop-controls
+            door-collision
+            wall-collision
+            vr-locomotion>
+
+    <a-entity id="head" camera look-controls position="0 1.6 0">
+      <!-- Pika e vogël e shikimit (reticle): shfaqet vetëm kur përdoren duart në VR -->
+      <a-ring id="reticle" visible="false" position="0 0 -0.9"
+              radius-inner="0.007" radius-outer="0.012"
+              material="shader: flat; color: #ffffff; opacity: 0.95; transparent: true; depthTest: false"></a-ring>
+    </a-entity>
+
+    <!-- Kontrollerët Meta Quest (rreze lazer) -->
+    <a-entity id="leftController" laser-controls="hand: left" raycaster="objects: .clickable; far: 6"></a-entity>
+    <a-entity id="rightController" laser-controls="hand: right" raycaster="objects: .clickable; far: 6"></a-entity>
+
+    <!-- Ndjekja e duarve (pa kontrollerë) -->
+    <a-entity id="leftHand" hand-tracking-controls="hand: left"></a-entity>
+    <a-entity id="rightHand" hand-tracking-controls="hand: right"></a-entity>
+  </a-entity>
+
+<!-- Etiketa 3D mbi derën: kapsulë moderne "Hap derën / Mbyll derën" -->
+  <a-entity id="doorLabel" billboard visible="false">
+    <a-entity rrect="width: 0.68; height: 0.25; radius: 0.125; color: #000000; opacity: 0.16" position="0 -0.014 -0.012"></a-entity>
+    <a-entity rrect="width: 0.6; height: 0.19; radius: 0.095; color: #38bdf8; opacity: 1" position="0 0 -0.004"></a-entity>
+    <a-entity id="doorLabelBtn" data-btn
+              rrect="width: 0.58; height: 0.17; radius: 0.085; color: #0b1220; opacity: 0.96"
+              text="value: Hap derën; align: center; width: 1.25; color: #ffffff; zOffset: 0.004"></a-entity>
+  </a-entity>
+
+  <!-- Menyja 3D (ndërtohet nga JavaScript) dhe përmbledhja 3D -->
+  <a-entity id="vrMenu" visible="false"></a-entity>
+  <a-entity id="vrSummary" visible="false"></a-entity>
+
+<!-- Këshillë e shkurtër kur hyn në VR -->
+  <a-entity id="vrHint" visible="false">
+    <a-entity rrect="width: 1.58; height: 0.36; radius: 0.08; color: #38bdf8; opacity: 0.75" position="0 0 -0.004"></a-entity>
+    <a-entity rrect="width: 1.54; height: 0.32; radius: 0.07; color: #0b1220; opacity: 0.94"></a-entity>
+    <a-entity position="0 0 0.01"
+              text="value: Bashko gishtin e madh me gishtin tregues (pinch) ose shtyp A / X per te hapur menynë; align: center; width: 1.35; color: #e8eef7"></a-entity>
+  </a-entity>
+</a-scene>
+
+<script>
+"use strict";
+
+/* =====================================================================
+   1. KONFIGURIMI  (këtu ndryshon gjërat pa prekur logjikën)
+   ===================================================================== */
+const MODEL_FLOOR_Y = 0;        // lartësia e dyshemesë në model (metra)
+const DOOR_RANGE    = 2.6;      // sa afër derës shfaqet etiketa (metra)
+const WALL_COLLISION = true;    // true = nuk kalohet nëpër mure
+const STORAGE_KEY   = "apartmentDesign";
+const DOOR_SOUNDS   = {                          // provohen me radhë; nëse asnjë nuk luhet, tingull i sintetizuar
+  open:  ["./sounds/door-open.ogg",  "./sounds/door-open.mp3",  "./sounds/door-open.wav"],
+  close: ["./sounds/door-close.ogg", "./sounds/door-close.mp3", "./sounds/door-close.wav"]
+};
+
+const TXT = {
+  loading:   "Duke ngarkuar banesën…",
+  loaded:    "Banesa u ngarkua me sukses!",
+  error:     "Gabim gjatë ngarkimit të modelit!",
+  doorOpen:  "Hap derën",
+  doorClose: "Mbyll derën",
+  doorRow:   "Dera kryesore",
+  opened:    "e hapur",
+  closed:    "e mbyllur",
+  confirm:   "Konfirmo Dizajnin",
+  saved:     "Dizajni juaj u ruajt",
+  close:     "Mbyll",
+  ok:        "Në rregull",
+  menuTitle: "Personalizo banesën",
+  original:  "Origjinale",
+  allOptions: "Të gjitha"
+};
+
+/* Si gjejmë pjesët e modelit sipas emrit (mesh ose material).
+   Nëse një grup nuk gjendet, rregullo shprehjen regex këtu.
+   Emrat e vërtetë i gjen në Console (F12) -> "MATERIALS & MESHES". */
+const GROUPS = {
+  sofa:        /sofa/,                              // Sofa seat, Sofa back
+  table:       /table/,                             // Table top, Table leg
+  bed:         /mattress|pillows|linen/,            // Mattress, Pillows (çarçafët)
+  wardrobe:    /wardrobe/,                          // Wardrobe
+  kitchen:     /cabinets|worktop/,                  // Kitchen cabinets, Worktop
+  vanity:      /vanity/,                            // Vanity unit (kabineti i banjës)
+  doors:       /^door_leaf(\s|$)/,                  // dyert e brendshme (jo "Front door leaf")
+  frontDoor:   /front_door_leaf/,                   // dera kryesore (ngjyra)
+  shelving:    /shelving/,                          // rafti i lartë i depos
+  wall:        /wall|roof|ceiling|entrance_canopy/, // Wall, Roof slab, Entrance canopy
+  parquet:     /floor oak/,                         // Bedroom 1/2 floor, Living / dining floor
+  tileKitchen: /floor tile/,                        // Kitchen floor, Lobby floor
+  tileBath:    /floor wet/,                         // Bathroom, En-suite, Utility floor
+  terrace:     /paving/                             // Balcony paving
+};
+const GROUP_ORDER = Object.keys(GROUPS);
+const GLASS = /glass|xham/;                       // xhami nuk ngjyroset kurrë
+const NON_COLLIDE = new Set(["parquet", "tileKitchen", "tileBath", "terrace", "sofa", "table"]);
+
+/* Opsionet e personalizimit. NJË listë ushqen edhe panelin 2D edhe menynë 3D. */
+const ORIGINAL = { id: "original", label: TXT.original, color: null };
+
+const OPTIONS = [
+  // veprime (nuk ngjyrosin një grup, por aplikojnë shumë ndryshime ose ndryshojnë ambientin)
+  { group: "style", action: "style", title: "Stile të gatshme", choices: [
+      { id: "modern",  label: "Modern",    color: "#3b4a5a" },
+      { id: "scandi",  label: "Skandinav", color: "#e8dfd0" },
+      { id: "classic", label: "Klasik",    color: "#8a5a2b" } ] },
+  { group: "timeOfDay", action: "time", title: "Ora e ditës", choices: [
+      { id: "day",    label: "Ditë",     color: "#8ec5f0" },
+      { id: "sunset", label: "Perëndim", color: "#f29b5c" } ] },
+  { group: "wall", title: "Muret", choices: [
+      { id: "white", label: "E bardhë", color: "#ffffff" },
+      { id: "mint",  label: "Mint",     color: "#b9d6d2" },
+      { id: "beige", label: "Bezhë",    color: "#d6b8a5" },
+      { id: "grey",  label: "Gri",      color: "#cfd2d6" } ] },
+  { group: "parquet", title: "Parketi (dhomat)", choices: [
+      ORIGINAL,
+      { id: "light", label: "Dru i çelët", color: "#b78350" },
+      { id: "dark",  label: "Dru i errët", color: "#654321" } ] },
+  { group: "tileKitchen", title: "Pllakat e kuzhinës dhe hyrjes", choices: [
+      ORIGINAL,
+      { id: "cream", label: "Krem",      color: "#e6d9bd" },
+      { id: "grey",  label: "Gri",       color: "#9aa3a8" },
+      { id: "terra", label: "Terrakotë", color: "#b5654a" } ] },
+  { group: "tileBath", title: "Pllakat e banjës", choices: [
+      ORIGINAL,
+      { id: "white", label: "Të bardha", color: "#f1f5f9" },
+      { id: "grey",  label: "Gri",       color: "#9aa3a8" },
+      { id: "blue",  label: "Blu",       color: "#8fb3c9" } ] },
+  { group: "terrace", title: "Tarraca", choices: [
+      ORIGINAL,
+      { id: "cream", label: "Krem",      color: "#e6d9bd" },
+      { id: "grey",  label: "Gri",       color: "#9aa3a8" },
+      { id: "terra", label: "Terrakotë", color: "#b5654a" } ] },
+  { group: "sofa", title: "Divani", choices: [
+      ORIGINAL,
+      { id: "cream", label: "Krem",    color: "#d9cbb5" },
+      { id: "green", label: "Gjelbër", color: "#5f7f6a" },
+      { id: "grey",  label: "Gri",     color: "#6b7280" } ] },
+  { group: "sofaModel", ctx: "sofa", furniture: "sofa", title: "Divani - modeli", choices: [] },
+  { group: "table", title: "Tavolinat", choices: [
+      ORIGINAL,
+      { id: "oak",    label: "Lis",    color: "#8a5a2b" },
+      { id: "walnut", label: "Arrë",   color: "#4a3320" },
+      { id: "white",  label: "Bardhë", color: "#e8e2d6" } ] },
+  { group: "tableModel", ctx: "table", furniture: "table", title: "Tavolina - modeli", choices: [] },
+  { group: "bed", title: "Shtrati (çarçafët)", choices: [
+      ORIGINAL,
+      { id: "white", label: "Bardhë", color: "#f5f5f5" },
+      { id: "grey",  label: "Gri",    color: "#9ca3af" },
+      { id: "blue",  label: "Blu",    color: "#7c9bb5" },
+      { id: "beige", label: "Bezhë",  color: "#d9c7a8" } ] },
+  { group: "bedModel", ctx: "bed", furniture: "bed", title: "Shtrati - modeli", choices: [] },
+  { group: "wardrobe", title: "Dollapi", choices: [
+      ORIGINAL,
+      { id: "white", label: "Bardhë", color: "#f5f5f5" },
+      { id: "oak",   label: "Lis",    color: "#8a5a2b" },
+      { id: "grey",  label: "Gri",    color: "#6b7280" } ] },
+  { group: "wardrobeModel", ctx: "wardrobe", furniture: "wardrobe", title: "Dollapi - modeli", choices: [] },
+  { group: "shelving", title: "Rafti i depos", choices: [
+      ORIGINAL,
+      { id: "oak",    label: "Lis",    color: "#8a5a2b" },
+      { id: "walnut", label: "Arrë",   color: "#4a3320" },
+      { id: "white",  label: "Bardhë", color: "#e8e2d6" } ] },
+  { group: "shelvingModel", ctx: "shelving", furniture: "shelving", title: "Rafti i depos - modeli", choices: [] },
+  { group: "kitchen", title: "Kuzhina", choices: [
+      ORIGINAL,
+      { id: "white", label: "Bardhë",       color: "#f1f5f9" },
+      { id: "grey",  label: "Gri",          color: "#6b7280" },
+      { id: "navy",  label: "Blu e errët",  color: "#2f4858" } ] },
+  { group: "vanity", title: "Kabineti i banjës", choices: [
+      ORIGINAL,
+      { id: "oak",    label: "Lis",    color: "#8a5a2b" },
+      { id: "walnut", label: "Arrë",   color: "#4a3320" },
+      { id: "white",  label: "Bardhë", color: "#e8e2d6" } ] },
+  { group: "frontDoor", title: "Dera kryesore", choices: [
+      ORIGINAL,
+      { id: "oak",    label: "Lis",    color: "#8a5a2b" },
+      { id: "walnut", label: "Arrë",   color: "#4a3320" },
+      { id: "white",  label: "Bardhë", color: "#e8e2d6" },
+      { id: "grey",   label: "Gri",    color: "#6b7280" } ] },
+  { group: "doors", title: "Dyert e brendshme", choices: [
+      ORIGINAL,
+      { id: "oak",    label: "Lis",    color: "#8a5a2b" },
+      { id: "walnut", label: "Arrë",   color: "#4a3320" },
+      { id: "white",  label: "Bardhë", color: "#e8e2d6" } ] }
+];
+
+/* Stilet e gatshme: grup -> id e zgjedhjes (id-të duhet të ekzistojnë te OPTIONS) */
+const STYLES = {
+  modern: {
+    wall: "grey", parquet: "dark", tileKitchen: "grey", tileBath: "grey", terrace: "grey",
+    sofa: "grey", table: "walnut", bed: "grey", wardrobe: "grey", shelving: "walnut",
+    kitchen: "navy", vanity: "white", frontDoor: "grey", doors: "white"
+  },
+  scandi: {
+    wall: "white", parquet: "light", tileKitchen: "cream", tileBath: "white", terrace: "cream",
+    sofa: "cream", table: "oak", bed: "white", wardrobe: "white", shelving: "white",
+    kitchen: "white", vanity: "oak", frontDoor: "white", doors: "white"
+  },
+  classic: {
+    wall: "beige", parquet: "dark", tileKitchen: "terra", tileBath: "blue", terrace: "terra",
+    sofa: "green", table: "walnut", bed: "beige", wardrobe: "oak", shelving: "oak",
+    kitchen: "white", vanity: "walnut", frontDoor: "walnut", doors: "walnut"
+  }
+};
+let applyingPreset = false;
+
+/* =====================================================================
+   2. REFERENCAT DHE GJENDJA
+   ===================================================================== */
+const scene      = document.querySelector("a-scene");
+const model      = document.querySelector("#apartmentModel");
+const playerEl   = document.querySelector("#player");
+const statusEl   = document.querySelector("#status");
+const warnEl     = document.querySelector("#warn");
+const loaderEl   = document.querySelector("#loader");
+const panelEl    = document.querySelector("#panel");
+const doorBtn    = document.querySelector("#doorBtn");
+const confirmBtn = document.querySelector("#confirmBtn");
+const summaryCard = document.querySelector("#summaryCard");
+const vrMenu     = document.querySelector("#vrMenu");
+const vrSummary  = document.querySelector("#vrSummary");
+const vrHint     = document.querySelector("#vrHint");
+const doorLabel  = document.querySelector("#doorLabel");
+const doorLabelBtn = document.querySelector("#doorLabelBtn");
+const reticle    = document.querySelector("#reticle");
+
+const registry = {};                      // grup -> [{material, original}]
+Object.keys(GROUPS).forEach((k) => (registry[k] = []));
+const design = {};                        // grup -> id e zgjedhjes
+const uiChoices = [];                     // butonat që duhen theksuar kur zgjidhen
+let collidables = [];                     // mesh-et që bllokojnë lëvizjen
+let modelMeshes = [];                     // të gjitha mesh-et (për të gjetur çfarë po shikon)
+
+let doorPivot = null, doorOpen = false, doorTween = null;
+let doorCollision = null, doorCenter = null, doorBottomY = 0, doorReady = false;
+
+let activePanel = null;                   // null | "menu" | "summary"
+let labelShown = false, gazeTarget = null, lastPinch = 0, hintTimer = 0;
+
+const tmpA = new THREE.Vector3();
+const tmpB = new THREE.Vector3();
+
+/* Kontrollet desktop: lëvizja W/A/S/D mbahet nga ky komponent në mënyrë që
+   të mos varet nga importi i aframe-extras. */
+AFRAME.registerComponent("desktop-controls", {
+  schema: { speed: { default: 2.2 } },
+
+  init() {
+    this.keys = new Set();
+    this.forward = new THREE.Vector3();
+    this.right = new THREE.Vector3();
+    this.up = new THREE.Vector3(0, 1, 0);
+    this.quaternion = new THREE.Quaternion();
+
+    window.addEventListener("keydown", (event) => {
+      if (document.body.classList.contains("intro-open")) return;
+      if (/^(KeyW|KeyA|KeyS|KeyD)$/.test(event.code)) {
+        this.keys.add(event.code);
+        event.preventDefault();
+      }
+    });
+    window.addEventListener("keyup", (event) => {
+      this.keys.delete(event.code);
+    });
+    // kur faqja humb fokusin (F11 / ekran i plotë, ndërrim skede) shfletuesi nuk dërgon keyup:
+    // tasti mbetet "i shtypur" dhe kamera ec vetë. Prandaj i pastrojmë tastet.
+    const clearKeys = () => this.keys.clear();
+    window.addEventListener("blur", clearKeys);
+    window.addEventListener("resize", clearKeys);
+    document.addEventListener("fullscreenchange", clearKeys);
+    document.addEventListener("visibilitychange", clearKeys);
+  },
+
+  tick(time, dt) {
+    if (!this.keys.size) return;
+
+    let x = 0;
+    let z = 0;
+    if (this.keys.has("KeyW")) z -= 1;
+    if (this.keys.has("KeyS")) z += 1;
+    if (this.keys.has("KeyA")) x -= 1;
+    if (this.keys.has("KeyD")) x += 1;
+
+    if (!x && !z) return;
+    const camera = this.el.sceneEl.camera;
+    if (!camera) return;
+
+    camera.getWorldQuaternion(this.quaternion);
+    this.forward.set(0, 0, -1).applyQuaternion(this.quaternion);
+    this.forward.y = 0;
+    if (this.forward.lengthSq() < 0.0001) this.forward.set(0, 0, -1);
+    this.forward.normalize();
+    this.right.crossVectors(this.forward, this.up).normalize();
+
+    const direction = new THREE.Vector3()
+      .addScaledVector(this.forward, -z)
+      .addScaledVector(this.right, x);
+    if (direction.lengthSq() < 0.0001) return;
+    direction.normalize();
+
+    const step = (this.data.speed * dt) / 1000;
+    this.el.object3D.position.addScaledVector(direction, step);
+  }
+});
+
+/* =====================================================================
+   3. ANIMACIONET (përmes ciklit të A-Frame, jo requestAnimationFrame,
+      sepse window.requestAnimationFrame NUK punon gjatë sesionit VR)
+   ===================================================================== */
+const tweens = new Set();
+const groupTween = {};
+
+function tween(duration, onUpdate, onDone) {
+  const t = { start: null, duration, onUpdate, onDone };
+  tweens.add(t);
+  return t;
+}
+
+AFRAME.registerComponent("tween-runner", {
+  tick(time) {
+    tweens.forEach((t) => {
+      if (t.start === null) t.start = time;
+      const p = Math.min((time - t.start) / t.duration, 1);
+      t.onUpdate(p);
+      if (p >= 1) {
+        tweens.delete(t);
+        if (t.onDone) t.onDone();
+      }
+    });
+  }
+});
+
+const easeInOutCubic = (p) => (p < 0.5 ? 4 * p ** 3 : 1 - Math.pow(-2 * p + 2, 3) / 2);
+
+/* =====================================================================
+   4. MATERIALET: gjetja e grupeve dhe ndërrimi i ngjyrave
+   ===================================================================== */
+function collectGroups(root) {
+  collidables = [];
+  modelMeshes = [];
+
+  root.traverse((obj) => {
+    if (!obj.isMesh) return;
+
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const meshName = (obj.name || "").toLowerCase();
+    let solid = false;
+    const groupList = [];                        // grupi i çdo materiali të këtij mesh-i
+
+    const cloned = mats.map((mat) => {
+      const hay = meshName + " " + (mat.name || "").toLowerCase();
+      const isGlassy = GLASS.test(hay) || (mat.transparent && mat.opacity < 0.95);
+
+      let group = null;
+      if (!isGlassy) group = GROUP_ORDER.find((key) => GROUPS[key].test(hay)) || null;
+
+      groupList.push(group);
+      if (!group || !NON_COLLIDE.has(group)) solid = true;
+      if (!group) return mat;
+
+      const copy = mat.clone();                  // klon: ndryshon vetëm ky mesh
+      registry[group].push({ material: copy, original: copy.color.clone() });
+      return copy;
+    });
+
+    obj.material = Array.isArray(obj.material) ? cloned : cloned[0];
+    obj.userData.groupByMaterial = groupList;
+    modelMeshes.push(obj);
+    if (solid) collidables.push(obj);
+  });
+}
+
+function paintGroup(group, hex, instant) {
+  const items = registry[group];
+  if (!items || !items.length) return;
+
+  if (groupTween[group]) tweens.delete(groupTween[group]);
+
+  const starts  = items.map((i) => i.material.color.clone());
+  const targets = items.map((i) => (hex ? new THREE.Color(hex) : i.original.clone()));
+
+  if (instant) {
+    items.forEach((it, k) => it.material.color.copy(targets[k]));
+    return;
+  }
+  groupTween[group] = tween(450, (p) => {
+    const e = 1 - Math.pow(1 - p, 3);           // ease-out
+    items.forEach((it, k) => it.material.color.copy(starts[k]).lerp(targets[k], e));
+  });
+}
+
+function selectChoice(group, id, instant) {
+  const opt = OPTIONS.find((o) => o.group === group);
+  const choice = opt && opt.choices.find((c) => c.id === id);
+  if (!choice) return;
+  // ndryshim i vetëm pas një stili të gatshëm: stili nuk është më "aktiv"
+  if (!opt.action && !applyingPreset) delete design.style;
+  design[group] = id;
+  if (opt.action === "style") applyStyle(id, instant);     // shumë ndryshime njëherësh
+  else if (opt.action === "time") applyTime(id, instant);  // dritë + qiell
+  else if (opt.furniture) applyFurniture(opt.furniture, id);   // ndërrim modeli
+  else paintGroup(group, choice.color, instant);          // ndërrim ngjyre
+  refreshSelection();
+}
+
+function applyStyle(id, instant) {
+  const preset = STYLES[id];
+  if (!preset) return;
+  applyingPreset = true;
+  Object.keys(preset).forEach((g) => selectChoice(g, preset[g], instant));
+  applyingPreset = false;
+  design.style = id;
+}
+
+function refreshSelection() {
+  uiChoices.forEach((u) => u.setSelected(design[u.group] === u.id));
+}
+
+/* =====================================================================
+   4b. NDËRRIMI I MOBILJEVE (modele .glb)
+   Vendos skedarët në models/furniture/ me këta emra. Opsionet shfaqen vetë
+   kur skedarët ekzistojnë. Modeli i ri vendoset automatikisht në vendin dhe
+   brenda përmasave të mobiljes origjinale (e cila fshihet).
+   ===================================================================== */
+const FURNITURE_DIR = "./models/furniture/";
+
+/* match      : emrat e mesh-eve origjinale që zëvendësohen
+   anchor     : pjesa që tregon ku është "shpina" (shpina e divanit, koka e shtratit)
+   facing     : "awayFromAnchor" = fronti i modelit shikon larg pjesës anchor,
+                "towardNearest"  = fronti shikon drejt instancës më të afërt të faceTarget (dollapi drejt shtratit),
+                "towardMesh"     = fronti shikon drejt mesh-it faceMatch (rafti drejt dyshemesë së depos),
+                null = pa orientim
+   yawOffset  : nëse modeli del i kthyer mbrapsht ose anash, vendos 180, 90 ose -90
+   files      : skedarët e pritshëm në models/furniture/ */
+const FURNITURE = [
+  { key: "sofa",     match: /sofa/,                                anchor: /sofa_back/, facing: "awayFromAnchor", yawOffset: 0,
+    files: ["sofa-1.glb", "sofa-2.glb"] },
+  { key: "table",    match: /table/,                               anchor: null,        facing: null,             yawOffset: 0,
+    files: ["table-1.glb", "table-2.glb"] },
+  { key: "bed",      match: /bed_base|headboard|mattress|pillows/, anchor: /headboard/, facing: "awayFromAnchor", yawOffset: 0,
+    files: ["bed-1.glb", "bed-2.glb"] },
+  { key: "wardrobe", match: /wardrobe/,                            anchor: null,        facing: "towardNearest", faceTarget: "bed", yawOffset: 0,
+    files: ["wardrobe-1.glb", "wardrobe-2.glb"] },
+  { key: "shelving", match: /shelving/,                            anchor: null,        facing: "towardMesh", faceMatch: /utility_floor/, yawOffset: 0,
+    files: ["shelving-1.glb", "shelving-2.glb"] }
+];
+FURNITURE.forEach((f) => {
+  f.targets = [];
+  f.instances = [];
+  f.variants = f.files.map((file, i) => ({
+    id: "m" + (i + 1), label: "Modeli " + (i + 1), url: FURNITURE_DIR + file, available: false
+  }));
+});
+const MAX_STRETCH = 1.5;            // sa mund të shtrihet një model në njërin drejtim kundrejt tjetrit
+const furnitureState = {};          // key -> { token, els, meshes, entries }
+let appCenter = new THREE.Vector3();
+
+/* Modeli ka p.sh. të dy tavolinat në një mesh të vetëm. Këtu i ndajmë në instanca:
+   1) gjejmë "kutitë" (pjesët e lidhura) brenda secilës mesh, 2) bashkojmë kutitë që
+   preken (këmbët + sipërfaqja = një tavolinë). Futja është thjesht pozicione botërore. */
+function clusterFurniture(parts, anchorRe, eps) {
+  eps = eps || 0.05;
+  const boxes = [];
+
+  parts.forEach((part) => {
+    const pos = part.pos, idx = part.idx;
+    const vertCount = pos.length / 3;
+    const triCount = Math.floor((idx ? idx.length : vertCount) / 3);
+    const vert = (k) => (idx ? idx[k] : k);
+
+    const keyToId = new Map();
+    const parent = [];
+    const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+    const union = (x, y) => { x = find(x); y = find(y); if (x !== y) parent[x] = y; };
+    const idOf = (v) => {
+      const key = Math.round(pos[3 * v] * 1000) + "_" + Math.round(pos[3 * v + 1] * 1000) + "_" + Math.round(pos[3 * v + 2] * 1000);
+      let id = keyToId.get(key);
+      if (id === undefined) { id = parent.length; parent.push(id); keyToId.set(key, id); }
+      return id;
+    };
+
+    const triIds = [];
+    for (let t = 0; t < triCount; t++) {
+      const x = idOf(vert(3 * t)), y = idOf(vert(3 * t + 1)), z = idOf(vert(3 * t + 2));
+      union(x, y);
+      union(y, z);
+      triIds.push(x);
+    }
+
+    const acc = new Map();
+    for (let t = 0; t < triCount; t++) {
+      const root = find(triIds[t]);
+      let bx = acc.get(root);
+      if (!bx) {
+        bx = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity],
+               anchor: !!(anchorRe && anchorRe.test(part.name)) };
+        acc.set(root, bx);
+      }
+      for (let k = 0; k < 3; k++) {
+        const v = vert(3 * t + k);
+        for (let d = 0; d < 3; d++) {
+          const val = pos[3 * v + d];
+          if (val < bx.min[d]) bx.min[d] = val;
+          if (val > bx.max[d]) bx.max[d] = val;
+        }
+      }
+    }
+    acc.forEach((bx) => boxes.push(bx));
+  });
+
+  const group = boxes.map((_, i) => i);
+  const gfind = (x) => { while (group[x] !== x) { group[x] = group[group[x]]; x = group[x]; } return x; };
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      let touch = true;
+      for (let d = 0; d < 3; d++) {
+        if (boxes[i].min[d] > boxes[j].max[d] + eps || boxes[j].min[d] > boxes[i].max[d] + eps) touch = false;
+      }
+      if (touch) group[gfind(i)] = gfind(j);
+    }
+  }
+
+  const result = new Map();
+  boxes.forEach((bx, i) => {
+    const g = gfind(i);
+    let r = result.get(g);
+    if (!r) {
+      r = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], anchorMin: null, anchorMax: null };
+      result.set(g, r);
+    }
+    for (let d = 0; d < 3; d++) {
+      r.min[d] = Math.min(r.min[d], bx.min[d]);
+      r.max[d] = Math.max(r.max[d], bx.max[d]);
+    }
+    if (bx.anchor) {
+      if (!r.anchorMin) { r.anchorMin = bx.min.slice(); r.anchorMax = bx.max.slice(); }
+      else for (let d = 0; d < 3; d++) {
+        r.anchorMin[d] = Math.min(r.anchorMin[d], bx.min[d]);
+        r.anchorMax[d] = Math.max(r.anchorMax[d], bx.max[d]);
+      }
+    }
+  });
+  return [...result.values()].sort((p, q) => p.min[0] - q.min[0] || p.min[2] - q.min[2]);
+}
+
+function meshWorldData(mesh) {
+  mesh.updateWorldMatrix(true, false);
+  const p = mesh.geometry.attributes.position;
+  const pos = new Float32Array(p.count * 3);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld);
+    pos[3 * i] = v.x; pos[3 * i + 1] = v.y; pos[3 * i + 2] = v.z;
+  }
+  return { name: (mesh.name || "").toLowerCase(), pos, idx: mesh.geometry.index ? mesh.geometry.index.array : null };
+}
+
+function initFurnitureTargets() {
+  const root = model.getObject3D("mesh");
+  root.updateWorldMatrix(true, true);
+  appCenter = new THREE.Box3().setFromObject(root).getCenter(new THREE.Vector3());
+
+  FURNITURE.forEach((f) => {
+    f.targets = modelMeshes.filter((m) => f.match.test((m.name || "").toLowerCase()));
+    f.targets.forEach((m) => { m.userData.ctx = f.key; });
+    f.instances = !f.targets.length ? [] :
+      clusterFurniture(f.targets.map(meshWorldData), f.anchor).map((c) => ({
+        box: new THREE.Box3(new THREE.Vector3(...c.min), new THREE.Vector3(...c.max)),
+        anchor: c.anchorMin
+          ? new THREE.Box3(new THREE.Vector3(...c.anchorMin), new THREE.Vector3(...c.anchorMax)) : null
+      }));
+    console.log("Mobilja", f.key, "-> instanca në model:", f.instances.length);
+  });
+}
+
+async function probeFurniture() {
+  await Promise.all(FURNITURE.flatMap((f) => f.variants.map(async (v) => {
+    try {
+      const r = await fetch(v.url, { method: "HEAD" });
+      v.available = r.ok && !/html/.test(r.headers.get("content-type") || "");
+    } catch (e) { v.available = false; }
+  })));
+
+  OPTIONS.filter((o) => o.furniture).forEach((o) => {
+    const f = FURNITURE.find((x) => x.key === o.furniture);
+    const avail = f.variants.filter((v) => v.available);
+    o.choices = [ORIGINAL].concat(avail.map((v) => ({ id: v.id, label: v.label, color: null })));
+    if (avail.length >= 2 && f.instances.length >= 2) {            // p.sh. dy tavolina të ndryshme
+      o.choices.push({ id: "mix", label: "Përzierje", color: null });
+    }
+    console.log("Modele për", f.key + ":", avail.length);
+  });
+}
+
+function loadFurnitureEntity(url) {
+  return new Promise((resolve, reject) => {
+    const el = document.createElement("a-entity");
+    el.addEventListener("model-loaded", () => resolve(el), { once: true });
+    el.addEventListener("model-error", (e) => { el.remove(); reject(e); }, { once: true });
+    el.setAttribute("gltf-model", url);
+    scene.appendChild(el);
+  });
+}
+
+/* Vendos një model në vendin e një instance: orientim, shkallë dhe pozicion */
+function placeInstance(el, f, inst) {
+  const tb = inst.box;
+  const ts = tb.getSize(new THREE.Vector3());
+  const tc = tb.getCenter(new THREE.Vector3());
+
+  const o = el.object3D;
+  o.rotation.set(0, 0, 0);
+  o.scale.set(1, 1, 1);
+  o.position.set(0, 0, 0);
+
+  // 1) kah duhet të shikojë fronti (+Z i modelit), vetëm në drejtim të njërit nga katër muret
+  const dominant = (dx, dz) => (Math.abs(dx) >= Math.abs(dz) ? [Math.sign(dx) || 1, 0] : [0, Math.sign(dz) || 1]);
+  let yaw = null;
+  if (f.facing === "awayFromAnchor" && inst.anchor) {
+    const ac = inst.anchor.getCenter(new THREE.Vector3());
+    const d = dominant(tc.x - ac.x, tc.z - ac.z);
+    yaw = Math.atan2(d[0], d[1]);
+  } else if (f.facing === "towardNearest") {
+    const target = FURNITURE.find((x) => x.key === f.faceTarget);
+    let ref = appCenter;                                    // rezervë: qendra e banesës
+    let best = Infinity;
+    (target ? target.instances : []).forEach((t) => {
+      const c = t.box.getCenter(new THREE.Vector3());
+      const dist = Math.hypot(c.x - tc.x, c.z - tc.z);
+      if (dist < best) { best = dist; ref = c; }
+    });
+    // fronti shikon sipas drejtimit të thellësisë (anës së shkurtër) të mobiljes
+    const d = ts.x < ts.z ? [Math.sign(ref.x - tc.x) || 1, 0] : [0, Math.sign(ref.z - tc.z) || 1];
+    yaw = Math.atan2(d[0], d[1]);
+  } else if (f.facing === "towardMesh") {
+    const refMesh = modelMeshes.find((m) => f.faceMatch.test((m.name || "").toLowerCase()));
+    const ref = refMesh ? new THREE.Box3().setFromObject(refMesh).getCenter(new THREE.Vector3()) : appCenter;
+    const d = ts.x < ts.z ? [Math.sign(ref.x - tc.x) || 1, 0] : [0, Math.sign(ref.z - tc.z) || 1];
+    yaw = Math.atan2(d[0], d[1]);
+  }
+  const offset = THREE.MathUtils.degToRad(f.yawOffset || 0);
+
+  o.rotation.y = (yaw || 0) + offset;
+  o.updateMatrixWorld(true);
+  let mb = new THREE.Box3().setFromObject(o);
+  let ms = mb.getSize(new THREE.Vector3());
+
+  if (yaw === null && (ts.x > ts.z) !== (ms.x > ms.z)) {   // pa orientim: rrotullo 90° nëse forma është tjetër
+    o.rotation.y = Math.PI / 2 + offset;
+    o.updateMatrixWorld(true);
+    mb = new THREE.Box3().setFromObject(o);
+    ms = mb.getSize(new THREE.Vector3());
+  }
+
+  // 2) shkalla: mbush hapësirën e origjinalit, me kufi për deformimin
+  let fx = ts.x / ms.x;
+  let fz = ts.z / ms.z;
+  if (fx > fz * MAX_STRETCH) fx = fz * MAX_STRETCH;
+  if (fz > fx * MAX_STRETCH) fz = fx * MAX_STRETCH;
+  const fy = (fx + fz) / 2;
+  const swapped = Math.abs(Math.sin(o.rotation.y)) > 0.5;    // rrotullimi 90° ndërron boshtet lokale
+  if (swapped) o.scale.set(fz, fy, fx); else o.scale.set(fx, fy, fz);
+
+  // 3) pozicioni: qendra e njëjtë, këmbët në dysheme
+  o.updateMatrixWorld(true);
+  mb = new THREE.Box3().setFromObject(o);
+  const mc = mb.getCenter(new THREE.Vector3());
+  o.position.set(tc.x - mc.x, tb.min.y - mb.min.y, tc.z - mc.z);
+}
+
+async function applyFurniture(key, id) {
+  const f = FURNITURE.find((x) => x.key === key);
+  if (!f) return;
+  const st = furnitureState[key] || (furnitureState[key] = { token: 0, els: [], meshes: [], entries: [] });
+  const token = ++st.token;
+
+  const clear = () => {
+    st.els.forEach((el) => { if (el.parentNode) el.parentNode.removeChild(el); });
+    st.els = [];
+    st.meshes.forEach((m) => {
+      const i = modelMeshes.indexOf(m);
+      if (i >= 0) modelMeshes.splice(i, 1);
+    });
+    st.meshes = [];
+    registry[key] = registry[key].filter((e) => !st.entries.includes(e));
+    st.entries = [];
+  };
+
+  if (id === "original") {
+    clear();
+    f.targets.forEach((m) => { m.visible = true; });
+    return;
+  }
+
+  const avail = f.variants.filter((v) => v.available);
+  let urls;                                           // një url për çdo instancë
+  if (id === "mix") {
+    if (!avail.length) return;
+    urls = f.instances.map((_, i) => avail[i % avail.length].url);
+  } else {
+    const variant = f.variants.find((v) => v.id === id);
+    if (!variant) return;
+    urls = f.instances.map(() => variant.url);
+  }
+  if (!urls.length) return;
+
+  let els;
+  try {
+    els = await Promise.all(urls.map((u) => loadFurnitureEntity(u)));
+  } catch (e) {
+    console.error("Modeli nuk u ngarkua:", urls, e);
+    warnEl.textContent = "Modeli nuk u ngarkua (shiko Console).";
+    return;
+  }
+  if (token !== st.token) {                           // ndërkohë u zgjodh diçka tjetër
+    els.forEach((el) => { if (el.parentNode) el.parentNode.removeChild(el); });
+    return;
+  }
+
+  clear();
+  st.els = els;
+  els.forEach((el, i) => {
+    placeInstance(el, f, f.instances[i]);
+    enableShadows(el.getObject3D("mesh"));
+    el.getObject3D("mesh").traverse((o) => {
+      if (!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      const cloned = mats.map((m) => {
+        const c = m.clone();
+        const entry = { material: c, original: c.color.clone() };
+        registry[key].push(entry);
+        st.entries.push(entry);
+        return c;
+      });
+      o.material = Array.isArray(o.material) ? cloned : cloned[0];
+      o.userData.groupByMaterial = cloned.map(() => key);
+      o.userData.ctx = key;
+      modelMeshes.push(o);
+      st.meshes.push(o);
+    });
+  });
+  f.targets.forEach((m) => { m.visible = false; });
+
+  // ngjyra e zgjedhur tashmë për këtë mobilje aplikohet edhe mbi modelin e ri
+  const colorOpt = OPTIONS.find((o) => o.group === key);
+  const cur = colorOpt && colorOpt.choices.find((c) => c.id === design[key]);
+  if (cur) paintGroup(key, cur.color, true);
+}
+
+/* =====================================================================
+   4c. KOMPONENTI "rrect" (kënde të rrumbullakëta) + NDRIÇIMI + MJEDISI
+   ===================================================================== */
+function roundedShape(w, h, r) {
+  const x = -w / 2, y = -h / 2, s = new THREE.Shape();
+  s.moveTo(x + r, y);
+  s.lineTo(x + w - r, y);
+  s.absarc(x + w - r, y + r, r, -Math.PI / 2, 0, false);
+  s.lineTo(x + w, y + h - r);
+  s.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2, false);
+  s.lineTo(x + r, y + h);
+  s.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI, false);
+  s.lineTo(x, y + r);
+  s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5, false);
+  return s;
+}
+function roundedGeometry(w, h, r) {
+  return new THREE.ShapeGeometry(roundedShape(w, h, Math.min(r, w / 2, h / 2)), 10);
+}
+function roundedMesh(w, h, r, color, opacity) {
+  return new THREE.Mesh(roundedGeometry(w, h, r), new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity, toneMapped: false, fog: false
+  }));
+}
+
+/* Plan drejtkëndor me kënde të rrumbullakëta, në vend të "geometry: plane".
+   E përdorim për panelet, butonat dhe etiketën e derës. */
+AFRAME.registerComponent("rrect", {
+  schema: {
+    width: { default: 1 }, height: { default: 1 }, radius: { default: 0.03 },
+    color: { default: "#ffffff" }, opacity: { default: 1 }
+  },
+  update() {
+    const d = this.data;
+    let mesh = this.el.getObject3D("mesh");
+    if (!mesh) {
+      this.el.setObject3D("mesh", roundedMesh(d.width, d.height, d.radius, d.color, d.opacity));
+      return;
+    }
+    mesh.geometry.dispose();
+    mesh.geometry = roundedGeometry(d.width, d.height, d.radius);
+    mesh.material.color.set(d.color);
+    mesh.material.opacity = d.opacity;
+  },
+  remove() {
+    const m = this.el.getObject3D("mesh");
+    if (!m) return;
+    m.geometry.dispose();
+    m.material.dispose();
+    this.el.removeObject3D("mesh");
+  }
+});
+
+/* ---------- Ndriçimi dhe hijet ---------- */
+const ENV = {
+  shadows: true,            // hijet e buta ndezur si parazgjedhje (në VR fiken vetë)
+  roofCastsShadow: false,   // false: çatia nuk hedh hije, ndaj brendësia nuk errësohet
+  trees: 18,                // numri i pemëve
+  buildings: 14,            // ndërtesat në largësi
+  skyRadius: 450
+};
+
+const TIMES = {
+  day: {
+    top: "#4f93d6", horizon: "#dcebf7", fog: "#dcebf7", grass: "#79a45b", bldTint: "#ffffff",
+    sun: "#fff1d6", sunI: 1.1, sunOff: [9, 18, 12.5],
+    hemiSky: "#cfe6ff", hemiGround: "#8a7f6a", hemiI: 0.65, ambI: 0.45
+  },
+  sunset: {
+    top: "#34447a", horizon: "#f7b27c", fog: "#f3b98f", grass: "#5d7d49", bldTint: "#e8b4a0",
+    sun: "#ffad66", sunI: 1.0, sunOff: [20, 9, 8],
+    hemiSky: "#f0b693", hemiGround: "#5b4a42", hemiI: 0.55, ambI: 0.35
+  }
+};
+const TIME_COLORS = ["top", "horizon", "fog", "grass", "bldTint", "sun", "hemiSky", "hemiGround"];
+const TIME_NUMBERS = ["sunI", "hemiI", "ambI", "sx", "sy", "sz"];
+
+let shadowsOn = false;
+let shadowsPref = ENV.shadows;       // zgjedhja e përdoruesit (VR e fik përkohësisht)
+let envState = null, timeState = null, timeTween = null, pendingTime = null;
+
+const lightOf = (sel) => {
+  const el = document.querySelector(sel);
+  return el ? el.getObject3D("light") : null;
+};
+
+function setShadows(on) {
+  shadowsOn = !!on;
+  const sun = document.querySelector("#sun");
+  if (sun) sun.setAttribute("light", "castShadow", shadowsOn);
+  const cb = document.querySelector("#shadowToggle");
+  if (cb) cb.checked = shadowsOn;
+}
+
+/* Cilat mesh-e hedhin / marrin hije. Xhami dhe (opsionalisht) çatia nuk hedhin. */
+function enableShadows(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const nm = (o.name || "").toLowerCase();
+    const glassy = GLASS.test(nm) || mats.some((m) =>
+      (m.transmission || 0) > 0 || (m.transparent && m.opacity < 0.95) || GLASS.test((m.name || "").toLowerCase()));
+    const roof = !ENV.roofCastsShadow && /roof|canopy/.test(nm);
+    o.castShadow = !glassy && !roof;
+    o.receiveShadow = true;
+  });
+}
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* Tokë, qiell gradient, pemë dhe ndërtesa në largësi: ajo që shihet nga dritaret */
+function buildEnvironment(root) {
+  const box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  const c = box.getCenter(new THREE.Vector3());
+  const gy = box.min.y;
+  const rnd = mulberry32(2024);                    // i njëjti rezultat çdo herë
+  const grp = new THREE.Group();
+  grp.name = "environment";
+  const R = ENV.skyRadius;
+
+  // qielli: sferë me ngjyra në kulme (gradient horizont -> zenit)
+  const skyGeo = new THREE.SphereGeometry(R, 32, 48);
+  skyGeo.setAttribute("color",
+    new THREE.BufferAttribute(new Float32Array(skyGeo.attributes.position.count * 3), 3));
+  const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({
+    vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false
+  }));
+  sky.position.set(c.x, gy, c.z);
+  sky.renderOrder = -10;
+  sky.frustumCulled = false;
+  grp.add(sky);
+
+  // toka (bar) dhe trotuari rreth banesës
+  const grassMat = new THREE.MeshLambertMaterial({ color: "#79a45b" });
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(R, 64), grassMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(c.x, gy - 0.02, c.z);
+  ground.receiveShadow = true;
+  grp.add(ground);
+
+  const pave = new THREE.Mesh(
+    new THREE.PlaneGeometry(size.x + 6, size.z + 6),
+    new THREE.MeshLambertMaterial({ color: "#b8b6ae", polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  pave.rotation.x = -Math.PI / 2;
+  pave.position.set(c.x, gy + 0.02, c.z);
+  pave.receiveShadow = true;
+  grp.add(pave);
+
+  // pemët (instanced: vetëm 3 draw calls për të gjitha)
+  const T = ENV.trees;
+  const trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, 2, 6);
+  trunkGeo.translate(0, 1, 0);
+  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: "#6b4a2f", flatShading: true }), T);
+  const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0),
+    new THREE.MeshLambertMaterial({ color: "#ffffff", flatShading: true }), T * 2);
+  const greens = ["#4f8a3c", "#5a9a45", "#3f7a35", "#6aa84f", "#488a4a"];
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3();
+  const col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
+  const keepOut = box.clone().expandByScalar(5);   // asnjë pemë më afër se 5 m
+  let placed = 0, guard = 0;
+  while (placed < T && guard++ < 600) {
+    const a = rnd() * Math.PI * 2;
+    const r = Math.max(size.x, size.z) * 0.5 + 7 + rnd() * 30;
+    const x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
+    if (x > keepOut.min.x && x < keepOut.max.x && z > keepOut.min.z && z < keepOut.max.z) continue;
+    const k = 0.8 + rnd() * 0.9;
+    q.setFromAxisAngle(up, rnd() * 6.28);
+    trunks.setMatrixAt(placed, m4.compose(p.set(x, gy, z), q, s.set(k, k, k)));
+    col.set(greens[Math.floor(rnd() * greens.length)]);
+    crowns.setMatrixAt(placed * 2, m4.compose(p.set(x, gy + 3.0 * k, z), q, s.set(1.5 * k, 1.35 * k, 1.5 * k)));
+    crowns.setColorAt(placed * 2, col);
+    crowns.setMatrixAt(placed * 2 + 1, m4.compose(p.set(x + 0.45 * k, gy + 4.3 * k, z - 0.3 * k), q, s.set(1.0 * k, 0.95 * k, 1.0 * k)));
+    crowns.setColorAt(placed * 2 + 1, col);
+    placed++;
+  }
+  trunks.count = placed;
+  crowns.count = placed * 2;
+  [trunks, crowns].forEach((m) => { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; grp.add(m); });
+
+  // ndërtesat larg (kuti të zbehta nga mjegulla): japin ndjesinë e qytetit
+  const B = ENV.buildings;
+  const bGeo = new THREE.BoxGeometry(1, 1, 1);
+  bGeo.translate(0, 0.5, 0);
+  const bMat = new THREE.MeshLambertMaterial({ color: "#ffffff" });
+  const blds = new THREE.InstancedMesh(bGeo, bMat, B);
+  const tones = ["#c9d3dc", "#b8c4cf", "#d6d0c8", "#bfc7c2", "#cdbfb4"];
+  for (let i = 0; i < B; i++) {
+    const a = (i / B) * Math.PI * 2 + rnd() * 0.35;
+    const r = 75 + rnd() * 70;
+    q.setFromAxisAngle(up, rnd() * 3.14);
+    blds.setMatrixAt(i, m4.compose(p.set(c.x + Math.cos(a) * r, gy, c.z + Math.sin(a) * r), q,
+      s.set(10 + rnd() * 16, 10 + rnd() * 28, 10 + rnd() * 16)));
+    blds.setColorAt(i, col.set(tones[i % tones.length]));
+  }
+  blds.frustumCulled = false;
+  grp.add(blds);
+
+  scene.object3D.add(grp);
+  envState = { sky, grassMat, bMat };
+
+  // dielli shikon nga qendra e banesës; hije pa "akne" (njolla)
+  document.querySelector("#sunTarget").object3D.position.set(c.x, gy, c.z);
+  const sun = lightOf("#sun");
+  if (sun && sun.shadow) sun.shadow.normalBias = 0.03;
+
+  timeState = toState(TIMES.day);
+  paintEnv(timeState);
+  if (pendingTime) { const id = pendingTime; pendingTime = null; applyTime(id, true); }
+}
+
+function toState(t) {
+  const s = {};
+  TIME_COLORS.forEach((k) => { s[k] = new THREE.Color(t[k]); });
+  s.sunI = t.sunI; s.hemiI = t.hemiI; s.ambI = t.ambI;
+  s.sx = t.sunOff[0]; s.sy = t.sunOff[1]; s.sz = t.sunOff[2];
+  return s;
+}
+function cloneState(s) {
+  const o = {};
+  TIME_COLORS.forEach((k) => { o[k] = s[k].clone(); });
+  TIME_NUMBERS.forEach((k) => { o[k] = s[k]; });
+  return o;
+}
+function mixState(out, a, b, e) {
+  TIME_COLORS.forEach((k) => out[k].copy(a[k]).lerp(b[k], e));
+  TIME_NUMBERS.forEach((k) => { out[k] = a[k] + (b[k] - a[k]) * e; });
+}
+
+const skyTmp = new THREE.Color();
+function paintEnv(st) {
+  if (!envState) return;
+  const pos = envState.sky.geometry.attributes.position;
+  const col = envState.sky.geometry.attributes.color;
+  for (let i = 0; i < pos.count; i++) {
+    const y = Math.max(pos.getY(i) / ENV.skyRadius, 0);
+    skyTmp.copy(st.horizon).lerp(st.top, Math.pow(y, 0.6));
+    col.setXYZ(i, skyTmp.r, skyTmp.g, skyTmp.b);
+  }
+  col.needsUpdate = true;
+
+  const bg = scene.object3D.background;
+  if (bg && bg.isColor) bg.copy(st.horizon);
+  if (scene.object3D.fog) scene.object3D.fog.color.copy(st.fog);
+  envState.grassMat.color.copy(st.grass);
+  envState.bMat.color.copy(st.bldTint);
+
+  const sun = lightOf("#sun");
+  if (sun) { sun.color.copy(st.sun); sun.intensity = st.sunI; }
+  const tgt = document.querySelector("#sunTarget").object3D.position;
+  document.querySelector("#sun").object3D.position.set(tgt.x + st.sx, tgt.y + st.sy, tgt.z + st.sz);
+  const hemi = lightOf("#hemiLight");
+  if (hemi) { hemi.color.copy(st.hemiSky); hemi.groundColor.copy(st.hemiGround); hemi.intensity = st.hemiI; }
+  const amb = lightOf("#ambientLight");
+  if (amb) amb.intensity = st.ambI;
+}
+
+function applyTime(id, instant) {
+  const t = TIMES[id];
+  if (!t) return;
+  if (!envState) { pendingTime = id; return; }       // mjedisi ende nuk është ndërtuar
+  const target = toState(t);
+  if (!timeState) timeState = toState(TIMES.day);
+  if (timeTween) { tweens.delete(timeTween); timeTween = null; }
+  if (instant) { timeState = target; paintEnv(timeState); return; }
+  const start = cloneState(timeState);
+  timeTween = tween(1400, (p) => {
+    mixState(timeState, start, target, easeInOutCubic(p));
+    paintEnv(timeState);
+  }, () => { timeTween = null; });
+}
+
+/* =====================================================================
+   5. DERA KRYESORE (pivot, animacion, kolizion)
+   ===================================================================== */
+function initEntranceDoor(root) {
+  let door, handle;
+  root.traverse((object) => {
+    const name = object.name.toLowerCase().replace(/[_\s]+/g, " ");
+    if (object.isMesh && name === "front door leaf") door = object;
+    if (object.isMesh && name === "door handle") handle = object;
+  });
+
+  if (!door) {
+    console.error("Entrance door could not be found in the 3D model.");
+    warnEl.textContent = "Dera kryesore nuk u gjet në model.";
+    return;
+  }
+
+  door.updateWorldMatrix(true, false);
+  const doorBounds = new THREE.Box3().setFromObject(door);
+  const doorSize = doorBounds.getSize(new THREE.Vector3());
+  const hingeAxis = doorSize.x >= doorSize.z ? "x" : "z";
+  const hingePosition = doorBounds.getCenter(new THREE.Vector3());
+  const normalAxis = hingeAxis === "x" ? "z" : "x";
+
+  doorCenter = doorBounds.getCenter(new THREE.Vector3());
+  doorBottomY = doorBounds.min.y;
+
+  doorCollision = {
+    normalAxis,
+    widthAxis: hingeAxis,
+    plane: hingePosition[normalAxis],
+    minimumWidth: doorBounds.min[hingeAxis],
+    maximumWidth: doorBounds.max[hingeAxis],
+    halfThickness: doorSize[normalAxis] / 2,
+    playerRadius: 0.2
+  };
+
+  // menteshat janë në anën e kundërt të dorezës
+  if (handle) {
+    handle.updateWorldMatrix(true, false);
+    const handlePos = new THREE.Box3().setFromObject(handle).getCenter(new THREE.Vector3());
+    const dMin = Math.abs(handlePos[hingeAxis] - doorBounds.min[hingeAxis]);
+    const dMax = Math.abs(handlePos[hingeAxis] - doorBounds.max[hingeAxis]);
+    hingePosition[hingeAxis] = dMin > dMax ? doorBounds.min[hingeAxis] : doorBounds.max[hingeAxis];
+  } else {
+    hingePosition[hingeAxis] = doorBounds.min[hingeAxis];
+  }
+
+  // pivot = boshti rreth të cilit rrotullohet dera (+ doreza bashkë me të)
+  const parent = door.parent;
+  const pivot = new THREE.Group();
+  pivot.name = "EntranceDoorPivot";
+  parent.add(pivot);
+  pivot.position.copy(parent.worldToLocal(hingePosition.clone()));
+  pivot.attach(door);
+  if (handle) pivot.attach(handle);
+
+  doorPivot = pivot;
+  doorReady = true;
+  doorBtn.disabled = false;
+}
+
+function updateDoorTexts() {
+  const text = doorOpen ? TXT.doorClose : TXT.doorOpen;
+  doorBtn.textContent = text;
+  doorLabelBtn.setAttribute("text", "value", text);
+}
+
+function toggleDoor() {
+  if (!doorPivot) return;
+  doorOpen = !doorOpen;
+  updateDoorTexts();
+
+  if (doorTween) tweens.delete(doorTween);
+  const from = doorPivot.rotation.y;
+  const to = doorOpen ? Math.PI / 2 : 0;
+  if (doorOpen) playDoorSound("open");              // gërvishtja kur hapet
+  doorTween = tween(600, (p) => {
+    doorPivot.rotation.y = from + (to - from) * easeInOutCubic(p);
+  }, () => {
+    doorTween = null;
+    if (!doorOpen) playDoorSound("close");          // "bam" kur mbyllet plotësisht
+  });
+}
+
+/* Tinguj të derës: provon skedarët në folderin sounds/. Nëse mungojnë,
+   përdor tinguj të sintetizuar me Web Audio (pa asnjë skedar). */
+let audioCtx = null;
+
+function synthDoorSound(kind) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const ctx = audioCtx;
+    if (ctx.state === "suspended") ctx.resume();
+    const t = ctx.currentTime;
+
+    if (kind === "open") {                         // gërvishtje e ulët e menteshave
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(140, t);
+      osc.frequency.linearRampToValueAtTime(260, t + 0.45);
+      osc.frequency.linearRampToValueAtTime(190, t + 0.6);
+      filter.type = "lowpass";
+      filter.frequency.value = 700;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.18, t + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.7);
+    } else {                                       // "bam" i shurdhër + klikim i bravës
+      const thud = ctx.createOscillator();
+      const thudGain = ctx.createGain();
+      thud.type = "sine";
+      thud.frequency.setValueAtTime(120, t);
+      thud.frequency.exponentialRampToValueAtTime(45, t + 0.18);
+      thudGain.gain.setValueAtTime(0.5, t);
+      thudGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+      thud.connect(thudGain);
+      thudGain.connect(ctx.destination);
+      thud.start(t);
+      thud.stop(t + 0.3);
+
+      const click = ctx.createOscillator();
+      const clickGain = ctx.createGain();
+      click.type = "square";
+      click.frequency.value = 900;
+      clickGain.gain.setValueAtTime(0.0001, t + 0.02);
+      clickGain.gain.linearRampToValueAtTime(0.12, t + 0.025);
+      clickGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+      click.connect(clickGain);
+      clickGain.connect(ctx.destination);
+      click.start(t + 0.02);
+      click.stop(t + 0.08);
+    }
+  } catch (e) {
+    console.warn("Tingulli nuk u luajt", e);
+  }
+}
+
+function playDoorSound(kind) {
+  const list = DOOR_SOUNDS[kind];
+  const tryAt = (i) => {
+    if (i >= list.length) { synthDoorSound(kind); return; }   // asnjë skedar -> tingull i sintetizuar
+    const audio = new Audio(list[i]);
+    audio.volume = 0.8;
+    audio.play().catch(() => tryAt(i + 1));                   // skedari mungon ose nuk luhet -> tjetri
+  };
+  tryAt(0);
+}
+
+/* Kolizioni me derën e mbyllur (logjika jote origjinale) */
+AFRAME.registerComponent("door-collision", {
+  init() {
+    this.previousPosition = new THREE.Vector3();
+    this.current = new THREE.Vector3();
+    this.el.object3D.getWorldPosition(this.previousPosition);
+  },
+
+  tick() {
+    const collision = doorCollision;
+    const player = this.el.object3D;
+    const currentPosition = player.getWorldPosition(this.current);
+
+    if (!collision || !doorPivot || Math.abs(doorPivot.rotation.y) >= Math.PI / 3) {
+      this.previousPosition.copy(currentPosition);
+      return;
+    }
+
+    const previousSide = this.previousPosition[collision.normalAxis] - collision.plane;
+    const currentSide = currentPosition[collision.normalAxis] - collision.plane;
+    const crossedDoorway = previousSide * currentSide <= 0 && previousSide !== currentSide;
+    const w = currentPosition[collision.widthAxis];
+    const overlapsDoorway =
+      w + collision.playerRadius > collision.minimumWidth &&
+      w - collision.playerRadius < collision.maximumWidth;
+
+    if (crossedDoorway && overlapsDoorway) {
+      const side = previousSide < 0 ? -1 : 1;
+      currentPosition[collision.normalAxis] =
+        collision.plane + side * (collision.halfThickness + collision.playerRadius);
+      player.position.copy(player.parent.worldToLocal(currentPosition.clone()));
+    }
+    this.previousPosition.copy(currentPosition);
+  }
+});
+
+/* Kolizioni me muret: një rreze horizontale në lartësi gjoksi.
+   Nëse godet mur, lëvizja anulohet (ose rrëshqet përgjatë murit). */
+AFRAME.registerComponent("wall-collision", {
+  schema: { radius: { default: 0.28 }, height: { default: 1.0 } },
+
+  init() {
+    this.prev = this.el.object3D.position.clone();
+    this.ray = new THREE.Raycaster();
+    this.o = new THREE.Vector3();
+    this.d = new THREE.Vector3();
+  },
+
+  blocked(from, dx, dz) {
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-6) return false;
+    this.o.set(from.x, MODEL_FLOOR_Y + this.data.height, from.z);
+    this.d.set(dx / len, 0, dz / len);
+    this.ray.set(this.o, this.d);
+    this.ray.far = len + this.data.radius;
+    return this.ray.intersectObjects(collidables, false).length > 0;
+  },
+
+  tick() {
+    const p = this.el.object3D.position;
+    const prev = this.prev;
+    const dx = p.x - prev.x, dz = p.z - prev.z;
+
+    if (WALL_COLLISION && collidables.length && Math.abs(dx) + Math.abs(dz) > 1e-5) {
+      if (this.blocked(prev, dx, dz)) {
+        if (!this.blocked(prev, dx, 0)) p.z = prev.z;         // rrëshqit në X
+        else if (!this.blocked(prev, 0, dz)) p.x = prev.x;    // rrëshqit në Z
+        else { p.x = prev.x; p.z = prev.z; }                  // bllokohet plotësisht
+      }
+    }
+    prev.copy(p);
+  }
+});
+
+/* =====================================================================
+   6. LËVIZJA ME KONTROLLERË VR (thumbstick + kthim me hapa)
+   ===================================================================== */
+AFRAME.registerComponent("vr-locomotion", {
+  schema: { speed: { default: 1.6 }, snapAngle: { default: 30 } },
+
+  init() {
+    this.axes = { x: 0, y: 0 };
+    this.snapReady = true;
+    this.q = new THREE.Quaternion();
+    this.fwd = new THREE.Vector3();
+    this.right = new THREE.Vector3();
+    this.up = new THREE.Vector3(0, 1, 0);
+
+    const left = this.el.querySelector("#leftController");
+    const right = this.el.querySelector("#rightController");
+
+    left.addEventListener("thumbstickmoved", (e) => {
+      this.axes.x = e.detail.x;
+      this.axes.y = e.detail.y;
+    });
+    right.addEventListener("thumbstickmoved", (e) => {
+      const x = e.detail.x;
+      if (Math.abs(x) > 0.7 && this.snapReady) {
+        this.snapReady = false;
+        this.turn(x > 0 ? -this.data.snapAngle : this.data.snapAngle);
+      } else if (Math.abs(x) < 0.3) {
+        this.snapReady = true;
+      }
+    });
+  },
+
+  turn(deg) {
+    const cam = this.el.sceneEl.camera;
+    if (!cam) return;
+    const rig = this.el.object3D;
+    const angle = THREE.MathUtils.degToRad(deg);
+    const head = cam.getWorldPosition(tmpA);
+    const rel = rig.position.clone().sub(head).applyAxisAngle(this.up, angle);
+    rig.position.copy(head).add(rel);
+    rig.rotation.y += angle;
+  },
+
+  tick(time, dt) {
+    const { x, y } = this.axes;
+    if (Math.hypot(x, y) < 0.15) return;
+    const cam = this.el.sceneEl.camera;
+    if (!cam) return;
+
+    cam.getWorldQuaternion(this.q);
+    this.fwd.set(0, 0, -1).applyQuaternion(this.q);
+    this.fwd.y = 0;
+    this.fwd.normalize();
+    this.right.crossVectors(this.fwd, this.up);
+
+    const step = (this.data.speed * dt) / 1000;
+    this.el.object3D.position
+      .addScaledVector(this.fwd, -y * step)
+      .addScaledVector(this.right, x * step);
+  }
+});
+
+/* =====================================================================
+   7. NDËRVEPRIMI: gaze + pinch, rreze, miu
+   ===================================================================== */
+const gazeRay = new THREE.Raycaster();
+
+function isShown(o) {
+  for (let p = o; p; p = p.parent) if (!p.visible) return false;
+  return true;
+}
+
+/* Kthen butonin (.clickable) që po shikon përdoruesi, ose null */
+function gazePick() {
+  const cam = scene.camera;
+  if (!cam) return null;
+  gazeRay.set(cam.getWorldPosition(tmpA), cam.getWorldDirection(tmpB));
+  gazeRay.far = 8;
+
+  const targets = [...document.querySelectorAll(".clickable")]
+    .map((e) => e.object3D)
+    .filter(isShown);
+
+  for (const hit of gazeRay.intersectObjects(targets, true)) {
+    let o = hit.object;
+    while (o && !o.el) o = o.parent;
+    if (o && o.el.classList.contains("clickable")) return o.el;
+  }
+  return null;
+}
+
+/* Çfarë sipërfaqe godet rrezja? Kthen "wall", "floor", "sofa"... ose null */
+function surfaceGroupFromRay(origin, direction) {
+  gazeRay.set(origin, direction);
+  gazeRay.far = 10;
+  const hit = gazeRay.intersectObjects(modelMeshes, false).find((h) => isShown(h.object));
+  if (!hit) return null;
+  if (hit.object.userData.ctx) return hit.object.userData.ctx;   // mobilje (edhe pjesët pa ngjyrë)
+  const groups = hit.object.userData.groupByMaterial || [];
+  const idx = Array.isArray(hit.object.material) && hit.face ? hit.face.materialIndex : 0;
+  return groups[idx] || null;
+}
+
+/* Pinch (gishti i madh + treguesi) */
+function onPinch() {
+  const now = performance.now();
+  if (now - lastPinch < 500) return;       // anti-dyfishim
+  lastPinch = now;
+
+  const target = gazePick();
+  if (target) { target.emit("click", null, false); return; }
+
+  if (activePanel === null) {
+    // shikon murin -> menu vetëm për muret; dyshemenë -> vetëm parketi; tjetër -> menyja e plotë
+    const cam = scene.camera;
+    const group = cam ? surfaceGroupFromRay(cam.getWorldPosition(tmpA), cam.getWorldDirection(tmpB)) : null;
+    showPanel("menu", group);
+  }
+}
+
+/* Komponenti që punon çdo ~80ms: etiketa e derës, reticle, hover me shikim */
+AFRAME.registerComponent("ui-loop", {
+  init() { this.last = 0; this.labelText = ""; },
+
+  tick(time) {
+    if (time - this.last < 80) return;
+    this.last = time;
+    if (!scene.camera) return;
+    this.updateDoorLabel();
+    this.updateGaze();
+  },
+
+  updateDoorLabel() {
+    if (!doorReady) return;
+    const cam = scene.camera.getWorldPosition(tmpA);
+    const dx = cam.x - doorCenter.x, dz = cam.z - doorCenter.z;
+    const show = Math.hypot(dx, dz) < DOOR_RANGE && activePanel === null;
+
+    if (show !== labelShown) { labelShown = show; setActive(doorLabel, show); }
+    if (!show) return;
+
+    const axis = doorCollision.normalAxis;                  // pingul me murin e derës
+    const sign = (axis === "x" ? dx : dz) >= 0 ? 1 : -1;    // nga ana e përdoruesit
+    const pos = doorCenter.clone();
+    pos[axis] += sign * 0.5;
+    pos.y = doorBottomY + 1.5;
+    doorLabel.object3D.position.copy(pos);
+  },
+
+  updateGaze() {
+    let hands = false;
+    const session = scene.xrSession;
+    if (session) for (const s of session.inputSources) if (s.hand) { hands = true; break; }
+
+    const interactive = hands && (activePanel !== null || labelShown);
+    reticle.object3D.visible = interactive;
+
+    const target = interactive ? gazePick() : null;
+    if (target !== gazeTarget) {
+      if (gazeTarget) gazeTarget.emit("mouseleave", null, false);
+      if (target) target.emit("mouseenter", null, false);
+      gazeTarget = target;
+    }
+  }
+});
+
+/* Etiketa kthehet gjithmonë nga përdoruesi, por qëndron vertikale */
+AFRAME.registerComponent("billboard", {
+  tick() {
+    const cam = this.el.sceneEl.camera;
+    if (!cam || !this.el.object3D.visible) return;
+    cam.getWorldPosition(tmpB);
+    this.el.object3D.lookAt(tmpB.x, this.el.object3D.position.y, tmpB.z);
+  }
+});
+
+/* =====================================================================
+   8. PANELET 3D (menyja, përmbledhja) – ndihmës
+   ===================================================================== */
+function setActive(el, on) {
+  el.object3D.visible = on;
+  el.querySelectorAll("[data-btn]").forEach((b) => b.classList.toggle("clickable", on));
+  if (el.dataset && el.dataset.btn !== undefined) el.classList.toggle("clickable", on);
+}
+
+function placeInFront(el, dist, dy) {
+  const cam = scene.camera;
+  cam.getWorldPosition(tmpA);
+  cam.getWorldDirection(tmpB);
+  tmpB.y = 0;
+  if (tmpB.lengthSq() < 1e-4) tmpB.set(0, 0, -1);
+  tmpB.normalize();
+  const o = el.object3D;
+  o.position.set(tmpA.x + tmpB.x * dist, tmpA.y + dy, tmpA.z + tmpB.z * dist);
+  o.lookAt(tmpA.x, o.position.y, tmpA.z);       // fytyra e panelit nga përdoruesi
+}
+
+function showPanel(name, onlyGroup, page) {
+  setActive(vrMenu, false);
+  setActive(vrSummary, false);
+  activePanel = null;
+
+  if (name === "menu") {
+    buildVrMenu(onlyGroup, page);           // onlyGroup = menu kontekstuale (p.sh. "wall")
+    placeInFront(vrMenu, 1.5, -0.1);
+    setActive(vrMenu, true);
+    activePanel = "menu";
+  } else if (name === "summary") {
+    buildVrSummary();
+    placeInFront(vrSummary, 1.3, -0.05);
+    setActive(vrSummary, true);
+    activePanel = "summary";
+  }
+  if (name) { setActive(doorLabel, false); labelShown = false; }
+}
+
+function toggleMenu() { showPanel(activePanel === "menu" ? null : "menu"); }
+
+function textColorFor(hex) {
+  if (!hex) return "#ffffff";
+  const n = parseInt(hex.slice(1), 16);
+  const lum = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+  return lum > 150 ? "#0f172a" : "#ffffff";
+}
+
+function makeButton(parent, o) {
+  const el = document.createElement("a-entity");
+  const r = o.radius !== undefined ? o.radius : o.h / 2;        // kapsulë
+  el.dataset.btn = "1";
+  el.setAttribute("rrect", { width: o.w, height: o.h, radius: r, color: o.color || "#1e293b", opacity: 1 });
+  el.setAttribute("position", `${o.x} ${o.y} 0.012`);
+  el.setAttribute("text", {
+    value: o.label, align: "center", width: o.textWidth || 1.2,
+    color: o.textColor || "#ffffff", zOffset: 0.004
+  });
+
+  // unaza e bardhë = zgjedhja aktive. Është objekt THREE (jo entitet) që rrezja ta lidhë me këtë buton.
+  const ring = roundedMesh(o.w + 0.026, o.h + 0.026, r + 0.013, "#ffffff", 1);
+  ring.position.z = -0.004;
+  ring.visible = false;
+  ring.el = el;
+  el.object3D.add(ring);
+  el.setSelected = (on) => { ring.visible = !!on; };
+
+  // hover (miu, rrezja, ose shikimi në VR)
+  el.addEventListener("mouseenter", () => el.object3D.scale.set(1.05, 1.05, 1));
+  el.addEventListener("mouseleave", () => el.object3D.scale.set(1, 1, 1));
+  el.addEventListener("click", o.onClick);
+
+  parent.appendChild(el);
+  return el;
+}
+
+function makeText(parent, value, x, y, opts) {
+  const el = document.createElement("a-entity");
+  el.setAttribute("position", `${x} ${y} 0.012`);
+  el.setAttribute("text", Object.assign({ value, color: "#e2e8f0", width: 1.5, zOffset: 0.004 }, opts));
+  parent.appendChild(el);
+  return el;
+}
+
+/* Panel me kënde të rrumbullakëta në pozicionin x y z (për hije, kornizë, sfond) */
+function addRR(parent, w, h, r, color, opacity, x, y, z) {
+  const el = document.createElement("a-entity");
+  el.setAttribute("rrect", { width: w, height: h, radius: r, color, opacity });
+  el.setAttribute("position", `${x} ${y} ${z}`);
+  parent.appendChild(el);
+  return el;
+}
+
+function makePlane(parent, w, h, color, opacity) {
+  const el = document.createElement("a-entity");
+  el.setAttribute("geometry", { primitive: "plane", width: w, height: h });
+  el.setAttribute("material", { color, shader: "flat", opacity: opacity || 1, transparent: true });
+  parent.appendChild(el);
+  return el;
+}
+
+/* =====================================================================
+   9. NDËRTIMI I UI-së NGA LISTA OPTIONS
+   ===================================================================== */
+function activeOptions() {
+  return OPTIONS.filter((o) =>
+    o.action ? true                                    // stile, ora e ditës
+    : o.furniture ? o.choices.length > 1               // modele: vetëm nëse ka skedarë
+                  : registry[o.group].length > 0);     // ngjyra: vetëm nëse ekziston në model
+}
+
+/* Paneli 2D: seksione që mbyllen/hapen me klik mbi titullin */
+function buildPanelHtml() {
+  const host = document.querySelector("#optionGroups");
+  host.innerHTML = "";
+
+  activeOptions().forEach((opt, idx) => {
+    const sec = document.createElement("section");
+    sec.className = "acc" + (idx < 2 ? "" : " collapsed");      // hapen vetëm stilet dhe ora e ditës
+    const h = document.createElement("h3");
+    h.textContent = opt.title;
+    h.addEventListener("click", () => sec.classList.toggle("collapsed"));
+    const row = document.createElement("div");
+    row.className = "chips";
+
+    opt.choices.forEach((ch) => {
+      const b = document.createElement("button");
+      b.className = "chip";
+      if (!opt.furniture) {
+        const dot = document.createElement("span");
+        dot.className = "dot";
+        dot.style.background = ch.color || "#94a3b8";
+        b.appendChild(dot);
+      }
+      b.appendChild(document.createTextNode(ch.label));
+      b.addEventListener("click", () => selectChoice(opt.group, ch.id));
+      row.appendChild(b);
+      uiChoices.push({ group: opt.group, id: ch.id, setSelected: (s) => b.classList.toggle("selected", s) });
+    });
+
+    sec.appendChild(h);
+    sec.appendChild(row);
+    host.appendChild(sec);
+  });
+}
+
+/* Menyja 3D: e plotë (me faqe) ose kontekstuale (vetëm opsionet e një objekti) */
+const MENU_PER_PAGE = 4;
+let menuPage = 0;
+
+function buildVrMenu(onlyGroup, page) {
+  while (vrMenu.firstChild) vrMenu.removeChild(vrMenu.firstChild);
+  for (let i = uiChoices.length - 1; i >= 0; i--) {
+    if (uiChoices[i].scope === "menu") uiChoices.splice(i, 1);   // heq butonat e vjetër
+  }
+
+  const all = activeOptions();
+  let opts = onlyGroup ? all.filter((o) => (o.ctx || o.group) === onlyGroup) : all;
+  if (!opts.length) { opts = all; onlyGroup = null; }
+
+  let pages = 1;
+  if (!onlyGroup) {
+    pages = Math.max(1, Math.ceil(opts.length / MENU_PER_PAGE));
+    menuPage = Math.min(Math.max(page || 0, 0), pages - 1);
+    opts = opts.slice(menuPage * MENU_PER_PAGE, (menuPage + 1) * MENU_PER_PAGE);
+  }
+  const showNav = pages > 1;
+
+  const W = 1.8, pad = 0.09, headH = 0.2, titleH = 0.06, btnH = 0.1, gap = 0.04, footH = 0.11, navH = 0.09;
+  const H = pad + headH + opts.length * (titleH + btnH + gap) + (showNav ? navH + gap : 0) + footH + pad;
+  const inner = W - 2 * pad;
+
+  // hije e butë, kornizë blu e hollë dhe sfondi i errët
+  addRR(vrMenu, W + 0.09, H + 0.09, 0.1, "#000000", 0.12, 0, -0.03, -0.016);
+  addRR(vrMenu, W + 0.04, H + 0.04, 0.08, "#000000", 0.16, 0, -0.012, -0.011);
+  addRR(vrMenu, W + 0.014, H + 0.014, 0.066, "#38bdf8", 0.75, 0, 0, -0.006);
+  addRR(vrMenu, W, H, 0.06, "#0b1220", 0.96, 0, 0, 0);
+
+  // titulli: emri i objektit (menu kontekstuale) ose titulli i përgjithshëm
+  let y = H / 2 - pad;
+  const title = onlyGroup ? opts[0].title : TXT.menuTitle;
+  const sub = onlyGroup ? "Zgjidh një opsion për ta aplikuar" : "Personalizo çdo pjesë të banesës";
+  addRR(vrMenu, 0.014, 0.1, 0.007, "#38bdf8", 1, -W / 2 + pad + 0.007, y - 0.06, 0.006);
+  makeText(vrMenu, title, -W / 2 + pad + 0.045, y - 0.03,
+    { align: "left", anchor: "left", width: 2.1, color: "#ffffff" });
+  makeText(vrMenu, sub, -W / 2 + pad + 0.045, y - 0.09,
+    { align: "left", anchor: "left", width: 1.05, color: "#8da0b8" });
+  makeButton(vrMenu, {
+    label: "×", w: 0.1, h: 0.1, x: W / 2 - pad - 0.05, y: y - 0.05,
+    color: "#1e293b", textColor: "#ffffff", textWidth: 2.2, onClick: () => showPanel(null)
+  });
+  y -= headH;
+
+  opts.forEach((opt) => {
+    makeText(vrMenu, opt.title.toUpperCase(), -W / 2 + pad + 0.01, y - titleH / 2,
+      { align: "left", anchor: "left", width: 0.95, color: "#8da0b8", letterSpacing: 2 });
+    y -= titleH;
+
+    const n = opt.choices.length, g = 0.025;
+    const bw = (inner - (n - 1) * g) / n;
+    opt.choices.forEach((ch, k) => {
+      const base = ch.color || "#334155";
+      const btn = makeButton(vrMenu, {
+        label: ch.label, w: bw, h: btnH,
+        x: -W / 2 + pad + bw / 2 + k * (bw + g), y: y - btnH / 2,
+        color: base, textColor: textColorFor(base), textWidth: 1.05,
+        onClick: () => selectChoice(opt.group, ch.id)
+      });
+      uiChoices.push({ scope: "menu", group: opt.group, id: ch.id, setSelected: (s) => btn.setSelected(s) });
+    });
+    y -= btnH + gap;
+  });
+
+  // rreshti i faqeve: ‹ Para | Faqja x/y | Pas ›
+  if (showNav) {
+    const nw = inner * 0.26;
+    makeButton(vrMenu, {
+      label: "‹ Para", w: nw, h: navH, x: -W / 2 + pad + nw / 2, y: y - navH / 2,
+      color: "#1e293b", textColor: "#ffffff", textWidth: 1.1,
+      onClick: () => showPanel("menu", null, (menuPage - 1 + pages) % pages)
+    });
+    makeText(vrMenu, "Faqja " + (menuPage + 1) + " / " + pages, 0, y - navH / 2,
+      { align: "center", width: 1.2, color: "#8da0b8" });
+    makeButton(vrMenu, {
+      label: "Pas ›", w: nw, h: navH, x: W / 2 - pad - nw / 2, y: y - navH / 2,
+      color: "#1e293b", textColor: "#ffffff", textWidth: 1.1,
+      onClick: () => showPanel("menu", null, (menuPage + 1) % pages)
+    });
+    y -= navH + gap;
+  }
+
+  // rreshti i fundit: Konfirmo (kryesor) + "Të gjitha" (vetëm në menunë kontekstuale)
+  const footer = [{ label: TXT.confirm, color: "#38bdf8", onClick: confirmDesign, f: onlyGroup ? 0.64 : 1 }];
+  if (onlyGroup) footer.push({ label: TXT.allOptions, color: "#1e293b", onClick: () => showPanel("menu"), f: 0.36 });
+
+  const fg = 0.03;
+  const totalF = footer.reduce((sum, i) => sum + i.f, 0);
+  const avail = inner - fg * (footer.length - 1);
+  let fx = -W / 2 + pad;
+  footer.forEach((it) => {
+    const w = (avail * it.f) / totalF;
+    makeButton(vrMenu, {
+      label: it.label, w, h: footH, x: fx + w / 2, y: y - footH / 2,
+      color: it.color, textColor: textColorFor(it.color), textWidth: 1.25, onClick: it.onClick
+    });
+    fx += w + fg;
+  });
+
+  setActive(vrMenu, false);
+  refreshSelection();
+}
+
+/* =====================================================================
+   10. KONFIRMO DIZAJNIN: përmbledhje + ruajtje
+   ===================================================================== */
+function describeDesign() {
+  const rows = activeOptions().map((o) => {
+    const ch = o.choices.find((c) => c.id === design[o.group]);
+    return [o.title, ch ? ch.label : (o.action ? "-" : TXT.original)];
+  });
+  rows.push([TXT.doorRow, doorOpen ? TXT.opened : TXT.closed]);
+  return rows;
+}
+
+function confirmDesign() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      design, door: doorOpen ? "open" : "closed", savedAt: new Date().toISOString()
+    }));
+  } catch (e) { console.warn("localStorage nuk është i disponueshëm", e); }
+
+  statusEl.textContent = TXT.saved;
+  if (scene.is("vr-mode")) showPanel("summary");
+  else showHtmlSummary();
+}
+
+function showHtmlSummary() {
+  const list = document.querySelector("#summaryList");
+  list.innerHTML = "";
+  describeDesign().forEach(([k, v]) => {
+    const li = document.createElement("li");
+    const a = document.createElement("span"); a.textContent = k;
+    const b = document.createElement("span"); b.textContent = v;
+    li.appendChild(a); li.appendChild(b);
+    list.appendChild(li);
+  });
+  summaryCard.classList.remove("hidden");
+}
+
+function buildVrSummary() {
+  while (vrSummary.firstChild) vrSummary.removeChild(vrSummary.firstChild);
+  const rows = describeDesign();
+  const half = Math.ceil(rows.length / 2);                 // dy kolona që paneli të mos jetë shumë i gjatë
+  const W = 2.0, pad = 0.09, headH = 0.2, rowH = 0.075, btnH = 0.11;
+  const H = pad + headH + half * rowH + 0.05 + btnH + pad;
+  const colW = (W - 2 * pad - 0.08) / 2;
+
+  addRR(vrSummary, W + 0.09, H + 0.09, 0.1, "#000000", 0.12, 0, -0.03, -0.016);
+  addRR(vrSummary, W + 0.04, H + 0.04, 0.08, "#000000", 0.16, 0, -0.012, -0.011);
+  addRR(vrSummary, W + 0.014, H + 0.014, 0.066, "#38bdf8", 0.75, 0, 0, -0.006);
+  addRR(vrSummary, W, H, 0.06, "#0b1220", 0.97, 0, 0, 0);
+
+  let y = H / 2 - pad;
+  addRR(vrSummary, 0.014, 0.1, 0.007, "#38bdf8", 1, -W / 2 + pad + 0.007, y - 0.06, 0.006);
+  makeText(vrSummary, TXT.saved, -W / 2 + pad + 0.045, y - 0.03,
+    { align: "left", anchor: "left", width: 2.1, color: "#ffffff" });
+  makeText(vrSummary, "Zgjedhjet e tua u ruajtën në këtë pajisje", -W / 2 + pad + 0.045, y - 0.09,
+    { align: "left", anchor: "left", width: 1.05, color: "#8da0b8" });
+  y -= headH;
+
+  rows.forEach(([k, v], i) => {
+    const col = i < half ? 0 : 1;
+    const ry = y - (i % half) * rowH - rowH / 2;
+    const x0 = -W / 2 + pad + col * (colW + 0.08);
+    makeText(vrSummary, k, x0, ry, { align: "left", anchor: "left", width: 0.8, color: "#8da0b8" });
+    makeText(vrSummary, v, x0 + colW, ry, { align: "right", anchor: "right", width: 0.8, color: "#ffffff" });
+    addRR(vrSummary, colW, 0.002, 0.001, "#ffffff", 0.08, x0 + colW / 2, ry - rowH / 2, 0.004);
+  });
+
+  makeButton(vrSummary, {
+    label: TXT.ok, w: 0.6, h: btnH, x: 0, y: -H / 2 + pad + btnH / 2,
+    color: "#38bdf8", textColor: "#06182a", textWidth: 1.2, onClick: () => showPanel(null)
+  });
+}
+
+function loadSaved() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    const savedDesign = saved.design || {};
+    applyingPreset = true;                      // stili aplikohet i pari, pastaj ndryshimet individuale
+    activeOptions().forEach((o) => {
+      if (savedDesign[o.group]) selectChoice(o.group, savedDesign[o.group], true);
+    });
+    applyingPreset = false;
+    if (savedDesign.style && STYLES[savedDesign.style]) design.style = savedDesign.style;
+    refreshSelection();
+  } catch (e) { console.warn("Dizajni i ruajtur nuk u ngarkua", e); }
+}
+
+/* =====================================================================
+   11. NGARKIMI I MODELIT
+   ===================================================================== */
+/* Statistika për raportin: trekëndësha, mesh-e, tekstura, madhësia e skedarit dhe FPS.
+   Shtyp P në faqe, kopjo numrat te seksioni "Assets & performance" i raportit. */
+let fpsValue = 0;
+AFRAME.registerComponent("fps-counter", {
+  init() { this.frames = 0; this.acc = 0; },
+  tick(time, dt) {
+    this.frames++;
+    this.acc += dt;
+    if (this.acc >= 1000) {
+      fpsValue = (this.frames * 1000) / this.acc;
+      this.frames = 0;
+      this.acc = 0;
+    }
+  }
+});
+
+async function collectStats() {
+  const root = model.getObject3D("mesh");
+  let meshes = 0, triangles = 0;
+  const textures = new Set();
+  const materials = new Set();
+
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    meshes++;
+    const g = o.geometry;
+    triangles += g.index ? g.index.count / 3 : g.attributes.position.count / 3;
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
+      materials.add(m.uuid);
+      ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap"].forEach((k) => {
+        if (m[k]) textures.add(m[k]);
+      });
+    });
+  });
+
+  let maxTexture = 0;
+  textures.forEach((t) => {
+    const im = t.image;
+    if (im && im.width) maxTexture = Math.max(maxTexture, im.width, im.height);
+  });
+
+  let fileMB = "?";
+  try {
+    const url = document.querySelector("#apartment").getAttribute("src");
+    const buffer = await (await fetch(url)).arrayBuffer();
+    fileMB = (buffer.byteLength / 1048576).toFixed(1);
+  } catch (e) { console.warn("Madhësia e skedarit nuk u mat", e); }
+
+  return {
+    "Madhësia e .glb (MB)": fileMB,
+    "Mesh-e": meshes,
+    "Trekëndësha": Math.round(triangles),
+    "Materiale": materials.size,
+    "Tekstura": textures.size,
+    "Tekstura më e madhe (px)": maxTexture || "?"
+  };
+}
+
+let statsTimer = 0, statsBase = null;
+
+async function toggleStats() {
+  const el = document.querySelector("#stats");
+  if (!el.classList.contains("hidden")) {
+    el.classList.add("hidden");
+    clearInterval(statsTimer);
+    return;
+  }
+  el.classList.remove("hidden");
+  el.textContent = "Duke matur…";
+  if (!statsBase) statsBase = await collectStats();
+  console.table(statsBase);
+
+  const draw = () => {
+    const info = scene.renderer.info.render;
+    el.textContent =
+      Object.entries(statsBase).map(([k, v]) => `${k}: ${v}`).join("\n") +
+      `\nFPS: ${fpsValue.toFixed(0)}\nDraw calls: ${info.calls}\nTrekëndësha të vizatuar: ${info.triangles}`;
+  };
+  draw();
+  statsTimer = setInterval(draw, 500);
+}
+
+function logMaterials(root) {
+  console.groupCollapsed("MATERIALS & MESHES");
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    mats.forEach((m) => console.log("Mesh:", o.name, "| Material:", m.name));
+  });
+  console.groupEnd();
+  const counts = {};
+  Object.keys(registry).forEach((k) => (counts[k] = registry[k].length));
+  console.table(counts);
+}
+
+model.addEventListener("model-loaded", async () => {
+  const root = model.getObject3D("mesh");
+
+  collectGroups(root);
+  logMaterials(root);
+  initEntranceDoor(root);
+  initFurnitureTargets();
+  await probeFurniture();                    // cilat modele .glb ekzistojnë në models/furniture/
+
+  // ndriçimi, hijet dhe mjedisi jashtë dritareve (nëse dështon, aplikacioni vazhdon pa to)
+  try {
+    enableShadows(root);
+    buildEnvironment(root);
+    setShadows(shadowsPref);
+  } catch (e) { console.warn("Mjedisi nuk u ndërtua", e); }
+  design.timeOfDay = design.timeOfDay || "day";
+
+
+  // dera dhe mobiljet duhet të gjenden para se të ndërtojmë UI-në
+  buildPanelHtml();
+  buildVrMenu();
+  refreshSelection();
+  loadSaved();
+  updateDoorTexts();
+
+  const missing = OPTIONS.filter((o) => !o.furniture && !o.action && registry[o.group].length === 0).map((o) => o.title);
+  if (missing.length) {
+    warnEl.textContent = "Nuk u gjetën në model: " + missing.join(", ") + " (shiko GROUPS në kod).";
+  }
+
+  spawnPos = playerEl.object3D.position.clone();
+  statusEl.textContent = TXT.loaded;
+  loaderEl.classList.add("hidden");
+  openIntro();
+});
+
+model.addEventListener("model-error", (event) => {
+  statusEl.textContent = TXT.error;
+  document.querySelector("#loaderText").textContent = TXT.error;
+  console.error(event);
+});
+
+/* =====================================================================
+   12. LIDHJA E EVENTEVE
+   ===================================================================== */
+// paneli 2D
+doorBtn.addEventListener("click", toggleDoor);
+confirmBtn.addEventListener("click", confirmDesign);
+document.querySelector("#summaryClose").addEventListener("click", () => summaryCard.classList.add("hidden"));
+
+// etiketa 3D e derës
+doorLabelBtn.addEventListener("click", toggleDoor);
+doorLabelBtn.addEventListener("mouseenter", () => doorLabelBtn.object3D.scale.set(1.08, 1.08, 1));
+doorLabelBtn.addEventListener("mouseleave", () => doorLabelBtn.object3D.scale.set(1, 1, 1));
+
+// ekrani fillestar
+let vrLift = 0;                           // lartësia shtesë e vënë në VR kur pajisja jep ~0
+let spawnPos = null;                       // pozita e fillimit (për tastin R)
+const introEl = document.querySelector("#intro");
+const introOpen = () => document.body.classList.contains("intro-open");
+function openIntro() {
+  document.body.classList.add("intro-open");
+  introEl.classList.remove("hidden");
+  requestAnimationFrame(() => requestAnimationFrame(() => introEl.classList.add("show")));
+}
+function closeIntro() {
+  if (!introOpen()) return;
+  document.body.classList.remove("intro-open");
+  introEl.classList.remove("show");
+  setTimeout(() => introEl.classList.add("hidden"), 480);
+}
+document.querySelector("#introStart").addEventListener("click", closeIntro);
+
+// paneli 2D: mbyllje/hapje + hijet
+document.querySelector("#panelToggle").addEventListener("click", (e) => {
+  const min = document.body.classList.toggle("panel-min");
+  e.currentTarget.innerHTML = min ? "+" : "&minus;";
+});
+document.querySelector("#shadowToggle").addEventListener("change", (e) => {
+  shadowsPref = e.target.checked;
+  setShadows(shadowsPref);
+});
+
+// tastiera (laptop)
+window.addEventListener("keydown", (e) => {
+  if (introOpen()) { if (e.code === "Enter") closeIntro(); return; }
+  if (e.code === "KeyH") { shadowsPref = !shadowsOn; setShadows(shadowsPref); }
+  if (e.code === "KeyR" && spawnPos) { playerEl.object3D.position.copy(spawnPos); }   // kthim në hyrje
+  if (e.code === "KeyM") toggleMenu();
+  if (e.code === "KeyE" && labelShown) toggleDoor();
+  if (e.code === "KeyP") toggleStats();
+});
+
+// laptop: klik i djathtë mbi mur/dysheme/objekt = menyja kontekstuale e atij grupi
+const mouseRay = new THREE.Raycaster();
+scene.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  const cam = scene.camera;
+  if (!cam || scene.is("vr-mode")) return;
+  const rect = scene.canvas.getBoundingClientRect();
+  const ndc = new THREE.Vector2(
+    ((e.clientX - rect.left) / rect.width) * 2 - 1,
+    -((e.clientY - rect.top) / rect.height) * 2 + 1
+  );
+  mouseRay.setFromCamera(ndc, cam);
+  const group = surfaceGroupFromRay(mouseRay.ray.origin, mouseRay.ray.direction);
+  if (group) showPanel("menu", group);
+});
+
+// duart (pinch)
+["#leftHand", "#rightHand"].forEach((id) =>
+  document.querySelector(id).addEventListener("pinchstarted", onPinch));
+
+// kontrollerët: A / X = menyja, B / Y = dera
+["#leftController", "#rightController"].forEach((id) => {
+  const c = document.querySelector(id);
+  ["abuttondown", "xbuttondown"].forEach((ev) => c.addEventListener(ev, toggleMenu));
+
+  // gjilpëra (trigger) mbi mur/dysheme = menyja kontekstuale e atij grupi
+  c.addEventListener("triggerdown", () => {
+    const rc = c.components.raycaster;
+    if (activePanel !== null || (rc && rc.intersectedEls.length)) return;   // po shtyp buton
+    const origin = c.object3D.getWorldPosition(new THREE.Vector3());
+    const dir = new THREE.Vector3(0, 0, -1)
+      .applyQuaternion(c.object3D.getWorldQuaternion(new THREE.Quaternion()));
+    const group = surfaceGroupFromRay(origin, dir);
+    if (group) showPanel("menu", group);
+  });
+  ["bbuttondown", "ybuttondown"].forEach((ev) =>
+    c.addEventListener(ev, () => { if (labelShown) toggleDoor(); }));
+});
+
+// hyrja / dalja nga VR: paneli 2D fshihet në VR
+scene.addEventListener("enter-vr", () => {
+  closeIntro();
+  setShadows(false);                                        // hijet rëndojnë Quest-in
+  document.querySelector("#head").object3D.position.y = 0;   // syzet e shtojnë vetë lartësinë
+  // emulatori (ose pajisja) nganjëherë jep lartësi ~0: atëherë shihet nga niveli i tokës.
+  // Pas 1 s matim lartësinë e syve; nëse është < 0.8 m ngrejmë rigun 1.6 m.
+  setTimeout(() => {
+    if (!scene.is("vr-mode") || !scene.camera) return;
+    scene.camera.getWorldPosition(tmpA);
+    playerEl.object3D.getWorldPosition(tmpB);
+    if (tmpA.y - tmpB.y < 0.8) { vrLift = 1.6; playerEl.object3D.position.y += vrLift; }
+  }, 1000);
+  panelEl.classList.add("hidden");
+  summaryCard.classList.add("hidden");
+  setTimeout(() => {
+    placeInFront(vrHint, 1.4, 0);
+    vrHint.object3D.visible = true;
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => { vrHint.object3D.visible = false; }, 10000);
+  }, 800);
+});
+
+scene.addEventListener("exit-vr", () => {
+  if (vrLift) { playerEl.object3D.position.y -= vrLift; vrLift = 0; }
+  setShadows(shadowsPref);
+  document.querySelector("#head").object3D.position.y = 1.6; // kthehet lartësia për laptop
+  panelEl.classList.remove("hidden");
+  vrHint.object3D.visible = false;
+  showPanel(null);
+});
+</script>
+
+</body>
+</html>
