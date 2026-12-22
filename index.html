@@ -556,6 +556,7 @@ AFRAME.registerComponent("desktop-controls", {
 const tweens = new Set();
 const groupTween = {};
 
+// Nis një animacion dhe e përditëson derisa të përfundojë.
 function tween(duration, onUpdate, onDone) {
   const t = { start: null, duration, onUpdate, onDone };
   tweens.add(t);
@@ -576,11 +577,13 @@ AFRAME.registerComponent("tween-runner", {
   }
 });
 
+// E bën lëvizjen të nisë dhe të ndalet butë gjatë animacionit.
 const easeInOutCubic = (p) => (p < 0.5 ? 4 * p ** 3 : 1 - Math.pow(-2 * p + 2, 3) / 2);
 
 /* =====================================================================
    4. MATERIALET: gjetja e grupeve dhe ndërrimi i ngjyrave
    ===================================================================== */
+// Gjen materialet e modelit dhe i ndan sipas pjesës që mund të personalizohet.
 function collectGroups(root) {
   collidables = [];
   modelMeshes = [];
@@ -616,6 +619,7 @@ function collectGroups(root) {
   });
 }
 
+// Ndryshon ngjyrën e një grupi gradualisht ose menjëherë.
 function paintGroup(group, hex, instant) {
   const items = registry[group];
   if (!items || !items.length) return;
@@ -635,6 +639,7 @@ function paintGroup(group, hex, instant) {
   });
 }
 
+// Zbaton zgjedhjen e përdoruesit, si ngjyrë, stil, orë dite ose model mobiljeje.
 function selectChoice(group, id, instant) {
   const opt = OPTIONS.find((o) => o.group === group);
   const choice = opt && opt.choices.find((c) => c.id === id);
@@ -649,6 +654,7 @@ function selectChoice(group, id, instant) {
   refreshSelection();
 }
 
+// Aplikon një stil të gatshëm në të gjitha pjesët e banesës.
 function applyStyle(id, instant) {
   const preset = STYLES[id];
   if (!preset) return;
@@ -658,6 +664,7 @@ function applyStyle(id, instant) {
   design.style = id;
 }
 
+// Përditëson theksimin e butonave që tregojnë zgjedhjen aktive.
 function refreshSelection() {
   uiChoices.forEach((u) => u.setSelected(design[u.group] === u.id));
 }
@@ -789,6 +796,7 @@ function clusterFurniture(parts, anchorRe, eps) {
   return [...result.values()].sort((p, q) => p.min[0] - q.min[0] || p.min[2] - q.min[2]);
 }
 
+// Kthen pozicionet e pikave të një pjese sipas vendit ku shfaqen në skenë.
 function meshWorldData(mesh) {
   mesh.updateWorldMatrix(true, false);
   const p = mesh.geometry.attributes.position;
@@ -801,6 +809,7 @@ function meshWorldData(mesh) {
   return { name: (mesh.name || "").toLowerCase(), pos, idx: mesh.geometry.index ? mesh.geometry.index.array : null };
 }
 
+// Gjen pjesët origjinale të mobiljeve dhe pozicionet e tyre në banesë.
 function initFurnitureTargets() {
   const root = model.getObject3D("mesh");
   root.updateWorldMatrix(true, true);
@@ -819,6 +828,7 @@ function initFurnitureTargets() {
   });
 }
 
+// Kontrollon cilat modele mobiljesh ekzistojnë dhe krijon opsionet për to.
 async function probeFurniture() {
   await Promise.all(FURNITURE.flatMap((f) => f.variants.map(async (v) => {
     try {
@@ -838,6 +848,7 @@ async function probeFurniture() {
   });
 }
 
+// Ngarkon një model mobiljeje dhe njofton nëse ngarkimi pati sukses apo gabim.
 function loadFurnitureEntity(url) {
   return new Promise((resolve, reject) => {
     const el = document.createElement("a-entity");
@@ -914,6 +925,7 @@ function placeInstance(el, f, inst) {
   o.position.set(tc.x - mc.x, tb.min.y - mb.min.y, tc.z - mc.z);
 }
 
+// Zëvendëson mobiljen origjinale me modelin e zgjedhur, në të njëjtin vend.
 async function applyFurniture(key, id) {
   const f = FURNITURE.find((x) => x.key === key);
   if (!f) return;
@@ -996,6 +1008,7 @@ async function applyFurniture(key, id) {
 /* =====================================================================
    4c. KOMPONENTI "rrect" (kënde të rrumbullakëta) + NDRIÇIMI + MJEDISI
    ===================================================================== */
+// Përgatit formën e një drejtkëndëshi me qoshe të rrumbullakëta.
 function roundedShape(w, h, r) {
   const x = -w / 2, y = -h / 2, s = new THREE.Shape();
   s.moveTo(x + r, y);
@@ -1009,9 +1022,11 @@ function roundedShape(w, h, r) {
   s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5, false);
   return s;
 }
+// Kthen formën e rrumbullakët në gjeometri që mund të shfaqet në skenë.
 function roundedGeometry(w, h, r) {
   return new THREE.ShapeGeometry(roundedShape(w, h, Math.min(r, w / 2, h / 2)), 10);
 }
+// Krijon një objekt 3D të rrumbullakët me ngjyrën dhe tejdukshmërinë e dhënë.
 function roundedMesh(w, h, r, color, opacity) {
   return new THREE.Mesh(roundedGeometry(w, h, r), new THREE.MeshBasicMaterial({
     color, transparent: true, opacity, toneMapped: false, fog: false
@@ -1074,11 +1089,13 @@ let shadowsOn = false;
 let shadowsPref = ENV.shadows;       // zgjedhja e përdoruesit (VR e fik përkohësisht)
 let envState = null, timeState = null, timeTween = null, pendingTime = null;
 
+// Gjen burimin e dritës brenda një elementi HTML të skenës.
 const lightOf = (sel) => {
   const el = document.querySelector(sel);
   return el ? el.getObject3D("light") : null;
 };
 
+// Ndez ose fik hijet dhe përditëson edhe kutinë përkatëse në panel.
 function setShadows(on) {
   shadowsOn = !!on;
   const sun = document.querySelector("#sun");
@@ -1101,6 +1118,7 @@ function enableShadows(root) {
   });
 }
 
+// Krijon numra të rastësishëm të njëjtë sa herë ndërtohet ambienti.
 function mulberry32(a) {
   return function () {
     a |= 0; a = (a + 0x6D2B79F5) | 0;
@@ -1211,6 +1229,7 @@ function buildEnvironment(root) {
   if (pendingTime) { const id = pendingTime; pendingTime = null; applyTime(id, true); }
 }
 
+// Kthen parametrat e orës së ditës në gjendje të gatshme për animim.
 function toState(t) {
   const s = {};
   TIME_COLORS.forEach((k) => { s[k] = new THREE.Color(t[k]); });
@@ -1218,18 +1237,21 @@ function toState(t) {
   s.sx = t.sunOff[0]; s.sy = t.sunOff[1]; s.sz = t.sunOff[2];
   return s;
 }
+// Kopjon gjendjen e ndriçimit pa ndryshuar objektin origjinal.
 function cloneState(s) {
   const o = {};
   TIME_COLORS.forEach((k) => { o[k] = s[k].clone(); });
   TIME_NUMBERS.forEach((k) => { o[k] = s[k]; });
   return o;
 }
+// Përzien dy gjendje drite për të krijuar kalim të butë mes tyre.
 function mixState(out, a, b, e) {
   TIME_COLORS.forEach((k) => out[k].copy(a[k]).lerp(b[k], e));
   TIME_NUMBERS.forEach((k) => { out[k] = a[k] + (b[k] - a[k]) * e; });
 }
 
 const skyTmp = new THREE.Color();
+// Përditëson qiellin, tokën dhe dritat sipas gjendjes së zgjedhur.
 function paintEnv(st) {
   if (!envState) return;
   const pos = envState.sky.geometry.attributes.position;
@@ -1257,6 +1279,7 @@ function paintEnv(st) {
   if (amb) amb.intensity = st.ambI;
 }
 
+// Ndryshon orën e ditës dhe animon kalimin e ngjyrave të ambientit.
 function applyTime(id, instant) {
   const t = TIMES[id];
   if (!t) return;
@@ -1275,6 +1298,7 @@ function applyTime(id, instant) {
 /* =====================================================================
    5. DERA KRYESORE (pivot, animacion, kolizion)
    ===================================================================== */
+// Gjen derën në model dhe krijon boshtin që e lejon të hapet e të mbyllet.
 function initEntranceDoor(root) {
   let door, handle;
   root.traverse((object) => {
@@ -1334,12 +1358,14 @@ function initEntranceDoor(root) {
   doorBtn.disabled = false;
 }
 
+// Ndryshon tekstin e butonave sipas gjendjes së derës.
 function updateDoorTexts() {
   const text = doorOpen ? TXT.doorClose : TXT.doorOpen;
   doorBtn.textContent = text;
   doorLabelBtn.setAttribute("text", "value", text);
 }
 
+// Hap ose mbyll derën dhe luan animacionin bashkë me tingullin përkatës.
 function toggleDoor() {
   if (!doorPivot) return;
   doorOpen = !doorOpen;
@@ -1361,6 +1387,7 @@ function toggleDoor() {
    përdor tinguj të sintetizuar me Web Audio (pa asnjë skedar). */
 let audioCtx = null;
 
+// Krijon një tingull të thjeshtë dere me Web Audio kur skedarët nuk mund të luhen.
 function synthDoorSound(kind) {
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
@@ -1416,6 +1443,7 @@ function synthDoorSound(kind) {
   }
 }
 
+// Provon tingujt e derës nga skedarët dhe përdor tingull të krijuar nëse mungojnë.
 function playDoorSound(kind) {
   const list = DOOR_SOUNDS[kind];
   const tryAt = (i) => {
@@ -1568,6 +1596,7 @@ AFRAME.registerComponent("vr-locomotion", {
    ===================================================================== */
 const gazeRay = new THREE.Raycaster();
 
+// Kontrollon që objekti dhe të gjithë prindërit e tij të jenë të dukshëm.
 function isShown(o) {
   for (let p = o; p; p = p.parent) if (!p.visible) return false;
   return true;
@@ -1669,6 +1698,7 @@ AFRAME.registerComponent("ui-loop", {
 
 /* Etiketa kthehet gjithmonë nga përdoruesi, por qëndron vertikale */
 AFRAME.registerComponent("billboard", {
+  // E kthen etiketën nga kamera që teksti të lexohet nga çdo drejtim.
   tick() {
     const cam = this.el.sceneEl.camera;
     if (!cam || !this.el.object3D.visible) return;
@@ -1680,12 +1710,14 @@ AFRAME.registerComponent("billboard", {
 /* =====================================================================
    8. PANELET 3D (menyja, përmbledhja) – ndihmës
    ===================================================================== */
+// Shfaq ose fsheh elementin dhe lejon ose ndalon klikimin mbi butonat e tij.
 function setActive(el, on) {
   el.object3D.visible = on;
   el.querySelectorAll("[data-btn]").forEach((b) => b.classList.toggle("clickable", on));
   if (el.dataset && el.dataset.btn !== undefined) el.classList.toggle("clickable", on);
 }
 
+// Vendos panelin përpara kamerës, duke e kthyer drejt përdoruesit.
 function placeInFront(el, dist, dy) {
   const cam = scene.camera;
   cam.getWorldPosition(tmpA);
@@ -1698,6 +1730,7 @@ function placeInFront(el, dist, dy) {
   o.lookAt(tmpA.x, o.position.y, tmpA.z);       // fytyra e panelit nga përdoruesi
 }
 
+// Shfaq ose fsheh menynë apo përmbledhjen 3D në VR.
 function showPanel(name, onlyGroup, page) {
   setActive(vrMenu, false);
   setActive(vrSummary, false);
@@ -1717,8 +1750,10 @@ function showPanel(name, onlyGroup, page) {
   if (name) { setActive(doorLabel, false); labelShown = false; }
 }
 
+// Hap menynë 3D, ose e mbyll nëse ajo është tashmë e hapur.
 function toggleMenu() { showPanel(activePanel === "menu" ? null : "menu"); }
 
+// Zgjedh tekst të errët ose të bardhë që të dallohet mbi sfondin me ngjyrë.
 function textColorFor(hex) {
   if (!hex) return "#ffffff";
   const n = parseInt(hex.slice(1), 16);
@@ -1726,6 +1761,7 @@ function textColorFor(hex) {
   return lum > 150 ? "#0f172a" : "#ffffff";
 }
 
+// Krijon një buton 3D me tekst, reagim gjatë kalimit sipër dhe veprim në klikim.
 function makeButton(parent, o) {
   const el = document.createElement("a-entity");
   const r = o.radius !== undefined ? o.radius : o.h / 2;        // kapsulë
@@ -1754,6 +1790,7 @@ function makeButton(parent, o) {
   return el;
 }
 
+// Shton tekst në një pozicion të caktuar të panelit 3D.
 function makeText(parent, value, x, y, opts) {
   const el = document.createElement("a-entity");
   el.setAttribute("position", `${x} ${y} 0.012`);
@@ -1771,6 +1808,7 @@ function addRR(parent, w, h, r, color, opacity, x, y, z) {
   return el;
 }
 
+// Shton një sipërfaqe të sheshtë me ngjyrë në panelin 3D.
 function makePlane(parent, w, h, color, opacity) {
   const el = document.createElement("a-entity");
   el.setAttribute("geometry", { primitive: "plane", width: w, height: h });
@@ -1782,6 +1820,7 @@ function makePlane(parent, w, h, color, opacity) {
 /* =====================================================================
    9. NDËRTIMI I UI-së NGA LISTA OPTIONS
    ===================================================================== */
+// Kthen vetëm opsionet që mund të përdoren në modelin e ngarkuar.
 function activeOptions() {
   return OPTIONS.filter((o) =>
     o.action ? true                                    // stile, ora e ditës
@@ -1933,6 +1972,7 @@ function buildVrMenu(onlyGroup, page) {
 /* =====================================================================
    10. KONFIRMO DIZAJNIN: përmbledhje + ruajtje
    ===================================================================== */
+// Përgatit listën e zgjedhjeve aktuale për t'u shfaqur në përmbledhje.
 function describeDesign() {
   const rows = activeOptions().map((o) => {
     const ch = o.choices.find((c) => c.id === design[o.group]);
@@ -1942,6 +1982,7 @@ function describeDesign() {
   return rows;
 }
 
+// Ruan zgjedhjet e dizajnit dhe hap përmbledhjen në ekran ose në VR.
 function confirmDesign() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
@@ -1954,6 +1995,7 @@ function confirmDesign() {
   else showHtmlSummary();
 }
 
+// Shfaq zgjedhjet e ruajtura në kartën e përmbledhjes 2D.
 function showHtmlSummary() {
   const list = document.querySelector("#summaryList");
   list.innerHTML = "";
@@ -1967,6 +2009,7 @@ function showHtmlSummary() {
   summaryCard.classList.remove("hidden");
 }
 
+// Ndërton përmbledhjen e zgjedhjeve si panel 3D për përdorim në VR.
 function buildVrSummary() {
   while (vrSummary.firstChild) vrSummary.removeChild(vrSummary.firstChild);
   const rows = describeDesign();
@@ -2003,6 +2046,7 @@ function buildVrSummary() {
   });
 }
 
+// Lexon dizajnin e ruajtur dhe i zbaton zgjedhjet përsëri në banesë.
 function loadSaved() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -2038,6 +2082,7 @@ AFRAME.registerComponent("fps-counter", {
   }
 });
 
+// Numëron pjesët, trekëndëshat dhe teksturat për të treguar performancën e modelit.
 async function collectStats() {
   const root = model.getObject3D("mesh");
   let meshes = 0, triangles = 0;
@@ -2082,6 +2127,7 @@ async function collectStats() {
 
 let statsTimer = 0, statsBase = null;
 
+// Shfaq ose fsheh statistikat teknike të modelit dhe performancës.
 async function toggleStats() {
   const el = document.querySelector("#stats");
   if (!el.classList.contains("hidden")) {
@@ -2104,6 +2150,7 @@ async function toggleStats() {
   statsTimer = setInterval(draw, 500);
 }
 
+// Shkruan në konsolë emrat e pjesëve dhe materialeve të modelit.
 function logMaterials(root) {
   console.groupCollapsed("MATERIALS & MESHES");
   root.traverse((o) => {
@@ -2176,12 +2223,15 @@ doorLabelBtn.addEventListener("mouseleave", () => doorLabelBtn.object3D.scale.se
 let vrLift = 0;                           // lartësia shtesë e vënë në VR kur pajisja jep ~0
 let spawnPos = null;                       // pozita e fillimit (për tastin R)
 const introEl = document.querySelector("#intro");
+// Kontrollon nëse ekrani hyrës është ende i hapur.
 const introOpen = () => document.body.classList.contains("intro-open");
+// Hap ekranin hyrës dhe luan kalimin e tij vizual.
 function openIntro() {
   document.body.classList.add("intro-open");
   introEl.classList.remove("hidden");
   requestAnimationFrame(() => requestAnimationFrame(() => introEl.classList.add("show")));
 }
+// Mbyll ekranin hyrës dhe kthen përdoruesin te banesa.
 function closeIntro() {
   if (!introOpen()) return;
   document.body.classList.remove("intro-open");
